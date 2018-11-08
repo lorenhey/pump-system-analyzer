@@ -1,11 +1,11 @@
 /**
- * app.js - Lógica de interfaz y visualización para pump-system-analyzer
+ * app.js - Lógica de interfaz, gestión de tema y visualización para pump-system-analyzer
  */
 
 const PRESETS = {
   cooling_water: {
-    name: "Agua de Proceso / Enfriamiento (Circuito Cerrado)",
-    pumpName: "KSB Etanorm 100-250 (1450 RPM)",
+    name: "Agua de proceso (25 °C)",
+    pumpName: "Centrífuga de proceso DN100-250 (curva sintética, 1450 RPM)",
     speedRpm: 1450,
     impellerNominalMm: 250,
     speedRatio: 1.0,
@@ -22,26 +22,21 @@ const PRESETS = {
     suction: {
       lengthM: 6.0,
       diameterMm: 150,
-      roughnessMm: 0.045, // Acero comercial
-      sumK: 1.5, // 1 válvula mariposa + 1 codo 90
+      roughnessMm: 0.045,
+      sumK: 1.5,
       pSurfaceBarAbs: 1.013,
-      liquidLevelM: 2.5, // 2.5 m sobre bomba (en carga)
+      liquidLevelM: 2.5,
       pumpCenterlineM: 0.0
     },
     discharge: {
       lengthM: 85.0,
       diameterMm: 125,
       roughnessMm: 0.045,
-      sumK: 4.8, // Válvula de retención + compuerta + 4 codos
+      sumK: 4.8,
       pDischargeBarAbs: 1.013,
       dischargeLevelM: 14.5
     },
-    valve: {
-      enabled: false,
-      openingPct: 100,
-      cv: 350
-    },
-    staging: "single", // "single", "parallel", "series"
+    staging: "single",
     energy: {
       hoursPerYear: 8000,
       tariffUsdPerKwh: 0.12,
@@ -50,8 +45,8 @@ const PRESETS = {
   },
 
   hot_water_cavitation: {
-    name: "Aspiración en Pozo / Agua Caliente (Riesgo Cavitación)",
-    pumpName: "Bomba Centrífuga Sanitaria / Industrial",
+    name: "Aspiración negativa (65 °C)",
+    pumpName: "Centrífuga horizontal 2900 RPM (curva sintética)",
     speedRpm: 2900,
     impellerNominalMm: 180,
     speedRatio: 1.0,
@@ -63,14 +58,14 @@ const PRESETS = {
       { q: 75, h: 39.5, eff: 79, power: 10.8, npsh: 4.2 },
       { q: 100, h: 28.0, eff: 65, power: 12.0, npsh: 6.8 }
     ],
-    fluidTempC: 65, // 65°C aumenta fuertemente P_vapor
+    fluidTempC: 65,
     suction: {
       lengthM: 12.0,
       diameterMm: 80,
       roughnessMm: 0.045,
-      sumK: 3.5, // Válvula de pie con canasto + codos
+      sumK: 3.5,
       pSurfaceBarAbs: 1.013,
-      liquidLevelM: -2.2, // Depósito 2.2 m por debajo de la bomba
+      liquidLevelM: -2.2,
       pumpCenterlineM: 0.0
     },
     discharge: {
@@ -81,11 +76,6 @@ const PRESETS = {
       pDischargeBarAbs: 1.013,
       dischargeLevelM: 18.0
     },
-    valve: {
-      enabled: false,
-      openingPct: 100,
-      cv: 180
-    },
     staging: "single",
     energy: {
       hoursPerYear: 6000,
@@ -95,8 +85,8 @@ const PRESETS = {
   },
 
   high_pressure_boiler: {
-    name: "Alimentación de Caldera de Alta Presión (Multietapa)",
-    pumpName: "Multietapa Vertical (e.g. Grundfos CR 45)",
+    name: "Caldera alta presión (85 °C)",
+    pumpName: "Multietapa vertical alta presión (curva sintética, 2950 RPM)",
     speedRpm: 2950,
     impellerNominalMm: 160,
     speedRatio: 1.0,
@@ -112,10 +102,10 @@ const PRESETS = {
     suction: {
       lengthM: 4.0,
       diameterMm: 100,
-      roughnessMm: 0.015, // Inoxidable
+      roughnessMm: 0.015,
       sumK: 1.2,
-      pSurfaceBarAbs: 1.5, // Desaireador presurizado a 1.5 bar abs
-      liquidLevelM: 4.0, // Tanque nodriza elevado 4 m
+      pSurfaceBarAbs: 1.5,
+      liquidLevelM: 4.0,
       pumpCenterlineM: 0.0
     },
     discharge: {
@@ -123,13 +113,8 @@ const PRESETS = {
       diameterMm: 65,
       roughnessMm: 0.015,
       sumK: 6.5,
-      pDischargeBarAbs: 8.5, // Caldera a 8.5 bar abs
+      pDischargeBarAbs: 8.5,
       dischargeLevelM: 8.0
-    },
-    valve: {
-      enabled: false,
-      openingPct: 100,
-      cv: 90
     },
     staging: "single",
     energy: {
@@ -141,28 +126,75 @@ const PRESETS = {
 };
 
 let currentConfig = JSON.parse(JSON.stringify(PRESETS.cooling_water));
-let mainChart = null;
-let npshChart = null;
+let lastAnalysis = null;
 
 document.addEventListener('DOMContentLoaded', () => {
+  initThemeControl();
   initTabs();
   initPresetSelector();
   populateInputsFromConfig();
   attachEventListeners();
-  initCharts();
   recalculateAll();
 });
 
-function initTabs() {
-  const tabs = document.querySelectorAll('.nav-tab-btn');
-  tabs.forEach(btn => {
+/* ---------------- Tema: Sistema / Oscuro / Claro ---------------- */
+function initThemeControl() {
+  const buttons = document.querySelectorAll('[data-theme-choice]');
+  const mediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  function resolveTheme(pref) {
+    if (pref === 'dark' || pref === 'light') return pref;
+    return mediaQuery && mediaQuery.matches ? 'dark' : 'light';
+  }
+
+  function applyTheme(pref, persist) {
+    const valid = (pref === 'system' || pref === 'dark' || pref === 'light') ? pref : 'system';
+    const resolved = resolveTheme(valid);
+    document.documentElement.dataset.themePref = valid;
+    document.documentElement.dataset.theme = resolved;
+
+    buttons.forEach(btn => {
+      const isCurrent = btn.getAttribute('data-theme-choice') === valid;
+      btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+    });
+
+    if (persist) {
+      try {
+        localStorage.setItem('psa-theme', valid);
+      } catch (e) {}
+    }
+  }
+
+  const initialPref = document.documentElement.dataset.themePref || 'system';
+  applyTheme(initialPref, false);
+
+  buttons.forEach(btn => {
     btn.addEventListener('click', () => {
-      tabs.forEach(t => {
-        t.classList.remove('active-tab');
-        t.classList.add('inactive-tab');
-      });
-      btn.classList.add('active-tab');
-      btn.classList.remove('inactive-tab');
+      applyTheme(btn.getAttribute('data-theme-choice'), true);
+    });
+  });
+
+  if (mediaQuery) {
+    const onMediaChange = () => {
+      if ((document.documentElement.dataset.themePref || 'system') === 'system') {
+        applyTheme('system', false);
+      }
+    };
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', onMediaChange);
+    } else if (typeof mediaQuery.addListener === 'function') {
+      mediaQuery.addListener(onMediaChange);
+    }
+  }
+}
+
+/* ---------------- Navegación entre secciones ---------------- */
+function initTabs() {
+  const buttons = document.querySelectorAll('.rail-nav-btn');
+  buttons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      buttons.forEach(b => b.classList.remove('is-active'));
+      btn.classList.add('is-active');
 
       const targetId = btn.getAttribute('data-tab');
       document.querySelectorAll('.tab-content').forEach(sec => {
@@ -170,19 +202,17 @@ function initTabs() {
       });
       const activeSection = document.getElementById(`tab-${targetId}`);
       if (activeSection) activeSection.classList.remove('hidden');
-
-      if (mainChart) mainChart.resize();
-      if (npshChart) npshChart.resize();
     });
   });
 }
 
+/* ---------------- Selector de presets ---------------- */
 function initPresetSelector() {
   const sel = document.getElementById('preset-selector');
   if (!sel) return;
-  sel.innerHTML = Object.keys(PRESETS).map(key => `
-    <option value="${key}">${PRESETS[key].name}</option>
-  `).join('');
+  sel.innerHTML = Object.keys(PRESETS)
+    .map(key => `<option value="${key}">${PRESETS[key].name}</option>`)
+    .join('');
 
   sel.addEventListener('change', (e) => {
     const key = e.target.value;
@@ -195,14 +225,20 @@ function initPresetSelector() {
 }
 
 function populateInputsFromConfig() {
+  const vfdPct = Math.round(currentConfig.speedRatio * 100);
+  const trimPct = Math.round(currentConfig.diamRatio * 100);
+
   document.getElementById('pump-name').value = currentConfig.pumpName;
   document.getElementById('speed-rpm').value = currentConfig.speedRpm;
-  document.getElementById('vfd-speed-slider').value = Math.round(currentConfig.speedRatio * 100);
-  document.getElementById('vfd-speed-val').textContent = `${Math.round(currentConfig.speedRatio * 100)} %`;
-  document.getElementById('impeller-trim-slider').value = Math.round(currentConfig.diamRatio * 100);
-  document.getElementById('impeller-trim-val').textContent = `${Math.round(currentConfig.diamRatio * 100)} %`;
+  document.getElementById('vfd-speed-slider').value = vfdPct;
+  document.getElementById('vfd-speed-val').textContent = `${vfdPct} %`;
+  document.getElementById('effective-rpm-val').textContent = `${Math.round(currentConfig.speedRpm * currentConfig.speedRatio)} RPM`;
+  document.getElementById('impeller-trim-slider').value = trimPct;
+  document.getElementById('impeller-trim-val').textContent = `${trimPct} %`;
 
   document.getElementById('fluid-temp').value = currentConfig.fluidTempC;
+  document.getElementById('temp-display').textContent = `${currentConfig.fluidTempC} °C`;
+
   document.getElementById('suct-len').value = currentConfig.suction.lengthM;
   document.getElementById('suct-diam').value = currentConfig.suction.diameterMm;
   document.getElementById('suct-rough').value = currentConfig.suction.roughnessMm;
@@ -232,16 +268,13 @@ function renderPointsTable() {
 
   currentConfig.points.forEach((pt, idx) => {
     const tr = document.createElement('tr');
-    tr.className = "border-b border-slate-800 text-xs hover:bg-slate-800/40";
     tr.innerHTML = `
-      <td class="p-2"><input type="number" step="1" value="${pt.q}" class="w-20 px-2 py-1 table-pt-input" data-idx="${idx}" data-field="q"></td>
-      <td class="p-2"><input type="number" step="0.1" value="${pt.h}" class="w-20 px-2 py-1 table-pt-input" data-idx="${idx}" data-field="h"></td>
-      <td class="p-2"><input type="number" step="0.5" value="${pt.eff}" class="w-20 px-2 py-1 table-pt-input" data-idx="${idx}" data-field="eff"></td>
-      <td class="p-2"><input type="number" step="0.1" value="${pt.power}" class="w-20 px-2 py-1 table-pt-input" data-idx="${idx}" data-field="power"></td>
-      <td class="p-2"><input type="number" step="0.1" value="${pt.npsh}" class="w-20 px-2 py-1 table-pt-input" data-idx="${idx}" data-field="npsh"></td>
-      <td class="p-2 text-center">
-        <button class="text-rose-400 hover:text-rose-300 delete-pt-btn" data-idx="${idx}"><i class="fa-solid fa-trash"></i></button>
-      </td>
+      <td class="num"><input type="number" step="1" min="0" value="${pt.q}" class="table-pt-input" data-idx="${idx}" data-field="q" aria-label="Caudal fila ${idx + 1}"></td>
+      <td class="num"><input type="number" step="0.1" min="0" value="${pt.h}" class="table-pt-input" data-idx="${idx}" data-field="h" aria-label="Altura fila ${idx + 1}"></td>
+      <td class="num"><input type="number" step="0.5" min="0" max="100" value="${pt.eff}" class="table-pt-input" data-idx="${idx}" data-field="eff" aria-label="Rendimiento fila ${idx + 1}"></td>
+      <td class="num"><input type="number" step="0.1" min="0" value="${pt.power}" class="table-pt-input" data-idx="${idx}" data-field="power" aria-label="Potencia fila ${idx + 1}"></td>
+      <td class="num"><input type="number" step="0.1" min="0" value="${pt.npsh}" class="table-pt-input" data-idx="${idx}" data-field="npsh" aria-label="NPSHr fila ${idx + 1}"></td>
+      <td><button type="button" class="btn-link-danger delete-pt-btn" data-idx="${idx}">Eliminar</button></td>
     `;
     tbody.appendChild(tr);
   });
@@ -250,20 +283,23 @@ function renderPointsTable() {
     inp.addEventListener('change', (e) => {
       const idx = Number(e.target.dataset.idx);
       const field = e.target.dataset.field;
-      currentConfig.points[idx][field] = Number(e.target.value);
-      recalculateAll();
+      const val = Number(e.target.value);
+      if (Number.isFinite(val)) {
+        currentConfig.points[idx][field] = val;
+        recalculateAll();
+      }
     });
   });
 
   tbody.querySelectorAll('.delete-pt-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      const idx = Number(btn.closest('button').dataset.idx);
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.idx);
       if (currentConfig.points.length > 2) {
         currentConfig.points.splice(idx, 1);
         renderPointsTable();
         recalculateAll();
       } else {
-        alert("Se requieren al menos 2 puntos para definir la curva de la bomba.");
+        setSolverNotice('Se requieren al menos 2 puntos para definir la curva de la bomba.');
       }
     });
   });
@@ -273,12 +309,18 @@ function attachEventListeners() {
   document.getElementById('add-point-btn')?.addEventListener('click', () => {
     const last = currentConfig.points[currentConfig.points.length - 1];
     currentConfig.points.push({
-      q: last ? last.q + 30 : 50,
-      h: last ? Math.max(0, last.h - 5) : 30,
+      q: last ? Number((last.q + 30).toFixed(1)) : 50,
+      h: last ? Number(Math.max(0, last.h - 5).toFixed(1)) : 30,
       eff: 70,
-      power: last ? last.power + 2 : 10,
-      npsh: last ? last.npsh + 1 : 3
+      power: last ? Number((last.power + 2).toFixed(1)) : 10,
+      npsh: last ? Number((last.npsh + 1).toFixed(1)) : 3
     });
+    renderPointsTable();
+    recalculateAll();
+  });
+
+  document.getElementById('sort-points-btn')?.addEventListener('click', () => {
+    currentConfig.points.sort((a, b) => a.q - b.q);
     renderPointsTable();
     recalculateAll();
   });
@@ -287,6 +329,7 @@ function attachEventListeners() {
     const val = Number(e.target.value);
     currentConfig.speedRatio = val / 100;
     document.getElementById('vfd-speed-val').textContent = `${val} %`;
+    document.getElementById('effective-rpm-val').textContent = `${Math.round(currentConfig.speedRpm * currentConfig.speedRatio)} RPM`;
     recalculateAll();
   });
 
@@ -297,8 +340,13 @@ function attachEventListeners() {
     recalculateAll();
   });
 
+  document.getElementById('fluid-temp')?.addEventListener('input', (e) => {
+    document.getElementById('temp-display').textContent = `${e.target.value} °C`;
+  });
+
   const boundInputs = [
-    'fluid-temp', 'suct-len', 'suct-diam', 'suct-rough', 'suct-k', 'suct-p-abs', 'suct-z',
+    'pump-name', 'speed-rpm', 'fluid-temp',
+    'suct-len', 'suct-diam', 'suct-rough', 'suct-k', 'suct-p-abs', 'suct-z',
     'disch-len', 'disch-diam', 'disch-rough', 'disch-k', 'disch-p-abs', 'disch-z',
     'staging-mode', 'energy-hours', 'energy-tariff', 'motor-eff'
   ];
@@ -310,54 +358,83 @@ function attachEventListeners() {
     });
   });
 
-  // Export Buttons
   document.getElementById('export-json-btn')?.addEventListener('click', exportJsonProject);
   document.getElementById('export-csv-btn')?.addEventListener('click', exportCsvData);
   document.getElementById('print-report-btn')?.addEventListener('click', () => window.print());
 }
 
+function readNum(id, fallback = 0) {
+  const v = Number(document.getElementById(id)?.value);
+  return Number.isFinite(v) ? v : fallback;
+}
+
 function syncConfigFromInputs() {
-  currentConfig.fluidTempC = Number(document.getElementById('fluid-temp').value);
-  currentConfig.suction.lengthM = Number(document.getElementById('suct-len').value);
-  currentConfig.suction.diameterMm = Number(document.getElementById('suct-diam').value);
-  currentConfig.suction.roughnessMm = Number(document.getElementById('suct-rough').value);
-  currentConfig.suction.sumK = Number(document.getElementById('suct-k').value);
-  currentConfig.suction.pSurfaceBarAbs = Number(document.getElementById('suct-p-abs').value);
-  currentConfig.suction.liquidLevelM = Number(document.getElementById('suct-z').value);
+  currentConfig.pumpName = document.getElementById('pump-name').value || "Bomba sin nombre";
+  currentConfig.speedRpm = Math.max(100, readNum('speed-rpm', 1450));
+  document.getElementById('effective-rpm-val').textContent = `${Math.round(currentConfig.speedRpm * currentConfig.speedRatio)} RPM`;
 
-  currentConfig.discharge.lengthM = Number(document.getElementById('disch-len').value);
-  currentConfig.discharge.diameterMm = Number(document.getElementById('disch-diam').value);
-  currentConfig.discharge.roughnessMm = Number(document.getElementById('disch-rough').value);
-  currentConfig.discharge.sumK = Number(document.getElementById('disch-k').value);
-  currentConfig.discharge.pDischargeBarAbs = Number(document.getElementById('disch-p-abs').value);
-  currentConfig.discharge.dischargeLevelM = Number(document.getElementById('disch-z').value);
+  currentConfig.fluidTempC = readNum('fluid-temp', 25);
+  currentConfig.suction.lengthM = Math.max(0, readNum('suct-len', 0));
+  currentConfig.suction.diameterMm = Math.max(1, readNum('suct-diam', 100));
+  currentConfig.suction.roughnessMm = Math.max(0.0001, readNum('suct-rough', 0.045));
+  currentConfig.suction.sumK = Math.max(0, readNum('suct-k', 0));
+  currentConfig.suction.pSurfaceBarAbs = Math.max(0.05, readNum('suct-p-abs', 1.013));
+  currentConfig.suction.liquidLevelM = readNum('suct-z', 0);
 
-  currentConfig.staging = document.getElementById('staging-mode').value;
-  currentConfig.energy.hoursPerYear = Number(document.getElementById('energy-hours').value);
-  currentConfig.energy.tariffUsdPerKwh = Number(document.getElementById('energy-tariff').value);
-  currentConfig.energy.motorEffPct = Number(document.getElementById('motor-eff').value);
+  currentConfig.discharge.lengthM = Math.max(0, readNum('disch-len', 0));
+  currentConfig.discharge.diameterMm = Math.max(1, readNum('disch-diam', 100));
+  currentConfig.discharge.roughnessMm = Math.max(0.0001, readNum('disch-rough', 0.045));
+  currentConfig.discharge.sumK = Math.max(0, readNum('disch-k', 0));
+  currentConfig.discharge.pDischargeBarAbs = Math.max(0.05, readNum('disch-p-abs', 1.013));
+  currentConfig.discharge.dischargeLevelM = readNum('disch-z', 0);
+
+  currentConfig.staging = document.getElementById('staging-mode').value || "single";
+  currentConfig.energy.hoursPerYear = Math.max(0, readNum('energy-hours', 0));
+  currentConfig.energy.tariffUsdPerKwh = Math.max(0, readNum('energy-tariff', 0));
+  currentConfig.energy.motorEffPct = Math.max(10, Math.min(100, readNum('motor-eff', 94)));
+}
+
+function setSolverNotice(message) {
+  const el = document.getElementById('solver-notice');
+  if (!el) return;
+  if (!message) {
+    el.textContent = '';
+    el.classList.add('hidden');
+  } else {
+    el.innerHTML = message;
+    el.classList.remove('hidden');
+  }
+}
+
+function setText(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = value;
 }
 
 function recalculateAll() {
   const fluid = FluidProperties.waterProperties(currentConfig.fluidTempC);
-  document.getElementById('fluid-density-val').textContent = `${fluid.density} kg/m³`;
-  document.getElementById('fluid-vapor-val').textContent = `${(fluid.vaporPressure / 1000).toFixed(2)} kPa`;
-  document.getElementById('fluid-visc-val').textContent = `${(fluid.viscosity * 1000).toFixed(2)} mPa.s`;
+  setText('fluid-density-val', `${fluid.density.toFixed(1)} kg/m³`);
+  setText('fluid-vapor-val', `${(fluid.vaporPressure / 1000).toFixed(2)} kPa`);
+  setText('fluid-visc-val', `${(fluid.viscosity * 1000).toFixed(2)} mPa·s`);
 
-  // Curvas de catálogo
+  const stagingLabels = { single: '1 bomba', parallel: '2 en paralelo', series: '2 en serie' };
+  const effRpm = Math.round(currentConfig.speedRpm * currentConfig.speedRatio);
+  setText(
+    'active-pump-summary',
+    `${currentConfig.pumpName} · ${effRpm} RPM · ${stagingLabels[currentConfig.staging] || '1 bomba'}`
+  );
+
   const ptsQ = currentConfig.points.map(p => p.q);
   const ptsH = currentConfig.points.map(p => p.h);
   const ptsEff = currentConfig.points.map(p => p.eff);
   const ptsPwr = currentConfig.points.map(p => p.power);
   const ptsNpsh = currentConfig.points.map(p => p.npsh);
 
-  // Aplicar leyes de afinidad
   const scaled = HydraulicsEngine.applyAffinity(
-    ptsQ, ptsH, ptsEff, ptsPwr, ptsNpsh, 
+    ptsQ, ptsH, ptsEff, ptsPwr, ptsNpsh,
     currentConfig.speedRatio, currentConfig.diamRatio
   );
 
-  // Staging: Serie / Paralelo
   let effectiveQ = scaled.q;
   let effectiveH = scaled.h;
   if (currentConfig.staging === "parallel") {
@@ -366,18 +443,27 @@ function recalculateAll() {
     effectiveH = scaled.h.map(h => h * 2);
   }
 
-  const pumpInterp = new PchipInterpolator(effectiveQ, effectiveH);
-  const effInterp = new PchipInterpolator(effectiveQ, scaled.eff);
-  const npshInterp = new PchipInterpolator(effectiveQ, scaled.npshr);
+  let pumpInterp, effInterp, npshInterp;
+  try {
+    pumpInterp = new PchipInterpolator(effectiveQ, effectiveH);
+    effInterp = new PchipInterpolator(effectiveQ, scaled.eff);
+    npshInterp = new PchipInterpolator(effectiveQ, scaled.npshr);
+  } catch (err) {
+    setSolverNotice(`<strong>ERROR EN CURVA DE CATÁLOGO:</strong> ${err.message} Verifique en la sección «Curva de catálogo» que no existan caudales repetidos.`);
+    clearOutputsOnError(err.message);
+    return;
+  }
 
-  // Altura estática del sistema: delta_p / (rho*g) + delta_z
+  const qCatalogMin = Math.min(...effectiveQ);
+  const qCatalogMax = Math.max(...effectiveQ);
+  const bep = HydraulicsEngine.findBEP(effInterp, qCatalogMin, qCatalogMax);
+
   const deltaPBar = currentConfig.discharge.pDischargeBarAbs - currentConfig.suction.pSurfaceBarAbs;
   const deltaPPa = deltaPBar * 100000;
   const hStaticP = deltaPPa / (fluid.density * HydraulicsEngine.G);
   const deltaZ = currentConfig.discharge.dischargeLevelM - currentConfig.suction.liquidLevelM;
   const totalStaticHead = hStaticP + deltaZ;
 
-  // Parámetros de cañería
   const suctParams = {
     lengthM: currentConfig.suction.lengthM,
     diameterM: currentConfig.suction.diameterMm / 1000,
@@ -393,279 +479,334 @@ function recalculateAll() {
 
   const systemEvalFn = (q) => HydraulicsEngine.systemHead(q, totalStaticHead, suctParams, dischParams, fluid, 0);
 
-  // Resolver punto de operación
-  const qMaxSearch = Math.max(...effectiveQ) * 1.2;
+  const qMaxSearch = qCatalogMax * 1.2;
   const solverRes = HydraulicsEngine.solveOperatingPoint(pumpInterp, systemEvalFn, 0, qMaxSearch);
 
-  updateResultsDOM(solverRes, pumpInterp, effInterp, npshInterp, fluid, suctParams, dischParams, totalStaticHead);
-  updateCharts(effectiveQ, pumpInterp, effInterp, npshInterp, systemEvalFn, solverRes, fluid, suctParams);
+  const opMetrics = updateResultsDOM(
+    solverRes, pumpInterp, effInterp, npshInterp, fluid,
+    suctParams, dischParams, totalStaticHead, bep, qCatalogMax
+  );
+
+  updateCharts(
+    effectiveQ, effectiveH, scaled.npshr,
+    pumpInterp, effInterp, npshInterp,
+    systemEvalFn, opMetrics, fluid, suctParams, bep
+  );
 }
 
-function updateResultsDOM(solverRes, pumpInterp, effInterp, npshInterp, fluid, suctParams, dischParams, staticHead) {
+function clearOutputsOnError(reason) {
+  const dashIds = [
+    'op-q', 'op-h', 'op-eff', 'op-power', 'op-electrical', 'op-hydraulic',
+    'res-delta-npsh', 'res-delta-npsh-tab', 'res-npsha', 'res-npshr', 'res-npsh-ratio',
+    'res-spec-energy', 'op-annual-cost', 'op-annual-kwh', 'v-suct', 'v-disch',
+    'res-h-static', 'res-h-friction', 'npsh-term-pabs', 'npsh-term-pv',
+    'npsh-term-z', 'npsh-term-hf-pipe', 'npsh-term-hf-minor', 'npsh-term-total'
+  ];
+  dashIds.forEach(id => setText(id, '--'));
+  setText('res-bep-region', 'Relación BEP: --');
+  setText('op-h-split', 'Estática / fricción: --');
+  setText('res-bep-point', 'BEP curva: --');
+  setText('op-electrical-sub', 'Eléctrica: --');
+  setText('op-npsh-pair', 'NPSHa / NPSHr: --');
+  setText('op-npsh-ratio-sub', 'Relación: --');
+  setText('op-hydraulic-sub', 'Potencia hidráulica: --');
+  setText('npsh-audit-status', 'SIN OPERACIÓN');
+
+  const badge = document.getElementById('npsh-status-badge');
+  if (badge) {
+    badge.className = 'status-tag status-danger';
+    badge.textContent = 'SIN FLUJO';
+  }
+  const diagEl = document.getElementById('diag-msg');
+  if (diagEl) {
+    diagEl.innerHTML = `<li><strong>[SIN FLUJO]</strong> ${reason}</li>`;
+  }
+  lastAnalysis = { solved: false, reason };
+}
+
+function updateResultsDOM(
+  solverRes, pumpInterp, effInterp, npshInterp, fluid,
+  suctParams, dischParams, staticHead, bep, qCatalogMax
+) {
+  if (bep) {
+    setText('res-bep-point', `BEP: ${bep.q_bep.toFixed(1)} m³/h (${bep.eff_bep.toFixed(1)} %)`);
+  } else {
+    setText('res-bep-point', 'BEP curva: N/D');
+  }
+
   if (!solverRes.solved) {
-    document.getElementById('op-q').textContent = "--";
-    document.getElementById('op-h').textContent = "--";
-    document.getElementById('op-eff').textContent = "--";
-    document.getElementById('op-power').textContent = "--";
-    document.getElementById('op-npsh-margin').textContent = "Sin flujo";
-    document.getElementById('npsh-status-badge').className = "px-2 py-0.5 rounded text-xs badge-danger";
-    document.getElementById('npsh-status-badge').textContent = "NO OPERA";
-    document.getElementById('diag-msg').textContent = solverRes.reason;
-    return;
+    setSolverNotice(`<strong>SIN INTERSECCIÓN:</strong> ${solverRes.reason}`);
+    clearOutputsOnError(solverRes.reason);
+    setText('res-h-static', `${staticHead.toFixed(2)} m`);
+    return null;
   }
 
   const q = solverRes.q_op;
   const h = solverRes.h_op;
   const eff = Math.max(0, effInterp.evaluate(q));
   const npshr = Math.max(0, npshInterp.evaluate(q));
+  const extrapolated = q > qCatalogMax;
 
-  // Velocidades en cañerías
+  if (extrapolated) {
+    const pctOver = ((q - qCatalogMax) / qCatalogMax) * 100;
+    setSolverNotice(
+      `<strong>ADVERTENCIA DE EXTRAPOLACIÓN:</strong> El caudal calculado (${q.toFixed(1)} m³/h) supera en ${pctOver.toFixed(1)} % el máximo caudal de la curva de catálogo (${qCatalogMax.toFixed(1)} m³/h). Verifique los datos reales del fabricante antes de utilizar este punto.`
+    );
+  } else {
+    setSolverNotice('');
+  }
+
   const q_m3s = q / 3600;
   const vSuct = q_m3s / ((Math.PI * Math.pow(suctParams.diameterM, 2)) / 4);
   const vDisch = q_m3s / ((Math.PI * Math.pow(dischParams.diameterM, 2)) / 4);
 
-  // Pérdidas en succión para NPSHa
   const suctLoss = HydraulicsEngine.pipeFrictionLoss(q, suctParams.lengthM, suctParams.diameterM, suctParams.roughnessM, fluid);
   const suctMinor = HydraulicsEngine.minorLosses(q, suctParams.diameterM, suctParams.sumK);
-  const hfSuction = suctLoss.hf + suctMinor;
+  const hfSuctionPipe = suctLoss.hf || 0;
+  const hfSuction = hfSuctionPipe + suctMinor;
 
-  const npsha = HydraulicsEngine.calculateNPSHa(
+  const npshBreak = HydraulicsEngine.calculateNPSHaBreakdown(
     currentConfig.suction.pSurfaceBarAbs,
     currentConfig.suction.liquidLevelM,
     hfSuction,
     fluid
   );
-
+  const npsha = npshBreak.npsha;
   const deltaNpsh = npsha - npshr;
-  const npshRatio = npshr > 0 ? npsha / npshr : 99;
+  const npshRatio = npshr > 0 ? npsha / npshr : Infinity;
+  const hFrictionTotal = Math.max(0, h - staticHead);
 
-  // Potencias y LCC
   const power = HydraulicsEngine.calculatePower(q, h, eff, fluid, currentConfig.energy.motorEffPct / 100);
   const lcc = HydraulicsEngine.calculateLCC(power.p_electrical_kw, currentConfig.energy.hoursPerYear, currentConfig.energy.tariffUsdPerKwh);
 
-  // Actualizar DOM
-  document.getElementById('op-q').textContent = `${q.toFixed(1)} m³/h`;
-  document.getElementById('op-h').textContent = `${h.toFixed(1)} m`;
-  document.getElementById('op-eff').textContent = `${eff.toFixed(1)} %`;
-  document.getElementById('op-power').textContent = `${power.p_shaft_kw.toFixed(1)} kW`;
-  document.getElementById('op-electrical').textContent = `${power.p_electrical_kw.toFixed(1)} kW`;
+  // Clasificación BEP / POR (70–120% BEP según ANSI/HI 9.6.3)
+  let bepPct = null;
+  let regionLabel = 'N/D';
+  if (bep && bep.q_bep > 0) {
+    bepPct = (q / bep.q_bep) * 100;
+    if (bepPct >= 70 && bepPct <= 120) regionLabel = 'POR';
+    else if (bepPct >= 50 && bepPct <= 130) regionLabel = 'AOR';
+    else regionLabel = 'Fuera de rango';
+  }
 
-  document.getElementById('res-npsha').textContent = `${npsha.toFixed(2)} m`;
-  document.getElementById('res-npshr').textContent = `${npshr.toFixed(2)} m`;
-  document.getElementById('res-delta-npsh').textContent = `${deltaNpsh.toFixed(2)} m`;
-  document.getElementById('res-npsh-ratio').textContent = `${npshRatio.toFixed(2)}`;
+  // Resumen superior
+  setText('op-q', `${q.toFixed(1)} m³/h`);
+  setText('op-h', `${h.toFixed(1)} m`);
+  setText('op-eff', `${eff.toFixed(1)} %`);
+  setText('op-power', `${power.p_shaft_kw.toFixed(2)} kW`);
+  setText('op-hydraulic', `${power.p_hydraulic_kw.toFixed(2)} kW`);
+  setText('op-electrical', `${power.p_electrical_kw.toFixed(2)} kW`);
 
-  // Badge NPSH
+  setText('res-bep-region', bepPct !== null ? `${bepPct.toFixed(0)} % BEP (${regionLabel})` : 'Relación BEP: N/D');
+  setText('op-h-split', `Estática ${staticHead.toFixed(1)} m · Fricción ${hFrictionTotal.toFixed(1)} m`);
+  setText('op-electrical-sub', `Eléctrica: ${power.p_electrical_kw.toFixed(2)} kW`);
+  setText('op-hydraulic-sub', `Hidráulica: ${power.p_hydraulic_kw.toFixed(2)} kW`);
+
+  setText('res-npsha', `${npsha.toFixed(2)} m`);
+  setText('res-npshr', `${npshr.toFixed(2)} m`);
+  setText('res-delta-npsh', `${deltaNpsh >= 0 ? '+' : ''}${deltaNpsh.toFixed(2)} m`);
+  setText('res-delta-npsh-tab', `${deltaNpsh >= 0 ? '+' : ''}${deltaNpsh.toFixed(2)} m`);
+  setText('res-npsh-ratio', Number.isFinite(npshRatio) ? `${npshRatio.toFixed(2)}` : '∞');
+  setText('op-npsh-pair', `NPSHa ${npsha.toFixed(2)} m / NPSHr ${npshr.toFixed(2)} m`);
+  setText('op-npsh-ratio-sub', Number.isFinite(npshRatio) ? `Relación NPSHa/NPSHr: ${npshRatio.toFixed(2)}` : 'Relación: ∞');
+
+  // Desglose término a término de NPSHa
+  setText('npsh-term-pabs', `+${npshBreak.head_abs_m.toFixed(2)} m`);
+  setText('npsh-term-pv', `−${npshBreak.head_vapor_m.toFixed(2)} m`);
+  setText('npsh-term-z', `${npshBreak.head_elevation_m >= 0 ? '+' : '−'}${Math.abs(npshBreak.head_elevation_m).toFixed(2)} m`);
+  setText('npsh-term-hf-pipe', `−${hfSuctionPipe.toFixed(2)} m`);
+  setText('npsh-term-hf-minor', `−${suctMinor.toFixed(2)} m`);
+  setText('npsh-term-total', `${npsha.toFixed(2)} m`);
+
+  // Estado NPSH sobrio
   const badge = document.getElementById('npsh-status-badge');
+  let npshStatusText = 'SEGURO';
+  let statusClass = 'status-tag status-ok';
   if (deltaNpsh >= 1.0 && npshRatio >= 1.2) {
-    badge.className = "px-2.5 py-1 rounded text-xs font-bold badge-safe";
-    badge.textContent = "SEGURO (Sin cavitación)";
+    npshStatusText = 'SEGURO';
+    statusClass = 'status-tag status-ok';
   } else if (deltaNpsh >= 0.3 && npshRatio >= 1.05) {
-    badge.className = "px-2.5 py-1 rounded text-xs font-bold badge-warning";
-    badge.textContent = "MARGINAL (Vigilancia requerida)";
+    npshStatusText = 'MARGINAL';
+    statusClass = 'status-tag status-warn';
   } else {
-    badge.className = "px-2.5 py-1 rounded text-xs font-bold badge-danger";
-    badge.textContent = "PELIGRO DE CAVITACIÓN";
+    npshStatusText = 'PELIGRO: CAVITACIÓN';
+    statusClass = 'status-tag status-danger';
+  }
+  if (badge) {
+    badge.className = statusClass;
+    badge.textContent = npshStatusText;
+  }
+  setText('npsh-audit-status', npshStatusText);
+
+  // Costos y velocidades
+  setText('op-annual-kwh', `${Math.round(lcc.annual_kwh).toLocaleString('es-AR')} kWh/año`);
+  setText('op-annual-cost', `USD ${Math.round(lcc.annual_cost_usd).toLocaleString('es-AR')}/año`);
+  setText('res-spec-energy', q > 0 ? `${(power.p_electrical_kw / q).toFixed(3)} kWh/m³` : '--');
+  setText('v-suct', `${vSuct.toFixed(2)} m/s`);
+  setText('v-disch', `${vDisch.toFixed(2)} m/s`);
+  setText('res-h-static', `${staticHead.toFixed(2)} m`);
+  setText('res-h-friction', `${hFrictionTotal.toFixed(2)} m`);
+
+  // Diagnóstico técnico (texto limpio sin emojis)
+  const diagItems = [];
+  if (vSuct > 2.0) {
+    diagItems.push(`<li><strong>[AVISO]</strong> Velocidad elevada en aspiración (${vSuct.toFixed(2)} m/s &gt; 2.0 m/s de práctica recomendada). Evalúe aumentar el diámetro de succión para reducir pérdidas y riesgo de cavitación.</li>`);
+  }
+  if (vDisch > 3.5) {
+    diagItems.push(`<li><strong>[AVISO]</strong> Velocidad elevada en impulsión (${vDisch.toFixed(2)} m/s &gt; 3.5 m/s). Incrementa pérdidas por fricción y severidad de transitorios hidráulicos.</li>`);
+  }
+  if (deltaNpsh < 0.3 || npshRatio < 1.05) {
+    diagItems.push(`<li><strong>[CRÍTICO]</strong> Margen NPSH insuficiente (ΔNPSH = ${deltaNpsh.toFixed(2)} m, relación ${npshRatio.toFixed(2)}). Riesgo directo de cavitación: eleve carga en aspiración, baje temperatura o reduzca pérdidas en succión.</li>`);
+  } else if (deltaNpsh < 1.0 || npshRatio < 1.2) {
+    diagItems.push(`<li><strong>[AVISO]</strong> Margen NPSH marginal (ΔNPSH = ${deltaNpsh.toFixed(2)} m, relación ${npshRatio.toFixed(2)}). Se recomienda margen ≥ 1.0 m y relación ≥ 1.20 según criterio general.</li>`);
+  }
+  if (bepPct !== null && (bepPct < 70 || bepPct > 120)) {
+    diagItems.push(`<li><strong>[AVISO]</strong> Operación fuera de la región preferida POR 70–120 % del BEP (actual: ${bepPct.toFixed(0)} % BEP, η = ${eff.toFixed(1)} %). Evalúe ajuste de velocidad (VFD) o recorte de impulsor.</li>`);
+  } else if (eff < 60) {
+    diagItems.push(`<li><strong>[INFO]</strong> Rendimiento hidráulico reducido (${eff.toFixed(1)} %). Verifique adecuación de la bomba a la curva del sistema.</li>`);
+  }
+  if (currentConfig.diamRatio < 0.85) {
+    diagItems.push(`<li><strong>[INFO]</strong> Recorte de impulsor pronunciado (${Math.round(currentConfig.diamRatio * 100)} %). Las leyes de afinidad por diámetro pierden precisión por debajo de 85–90 %.</li>`);
+  }
+  if (diagItems.length === 0) {
+    diagItems.push('<li><strong>[OK]</strong> El punto operativo cumple velocidades habituales de cañería, margen NPSH de referencia y región preferida de rendimiento.</li>');
   }
 
-  // Costo Operativo
-  document.getElementById('op-annual-kwh').textContent = `${Math.round(lcc.annual_kwh).toLocaleString()} kWh/año`;
-  document.getElementById('op-annual-cost').textContent = `$ ${Math.round(lcc.annual_cost_usd).toLocaleString()} USD/año`;
-  document.getElementById('res-spec-energy').textContent = `${(power.p_electrical_kw / q).toFixed(3)} kWh/m³`;
+  const diagEl = document.getElementById('diag-msg');
+  if (diagEl) diagEl.innerHTML = diagItems.join('');
 
-  // Velocidades en tuberías
-  document.getElementById('v-suct').textContent = `${vSuct.toFixed(2)} m/s`;
-  document.getElementById('v-disch').textContent = `${vDisch.toFixed(2)} m/s`;
+  lastAnalysis = {
+    solved: true,
+    extrapolated,
+    operating_point: {
+      q_m3h: Number(q.toFixed(3)),
+      h_m: Number(h.toFixed(3)),
+      h_static_m: Number(staticHead.toFixed(3)),
+      h_friction_m: Number(hFrictionTotal.toFixed(3)),
+      efficiency_pct: Number(eff.toFixed(2)),
+      bep_q_m3h: bep ? Number(bep.q_bep.toFixed(2)) : null,
+      bep_pct: bepPct !== null ? Number(bepPct.toFixed(1)) : null,
+      region: regionLabel,
+      p_hydraulic_kw: power.p_hydraulic_kw,
+      p_shaft_kw: power.p_shaft_kw,
+      p_electrical_kw: power.p_electrical_kw,
+      npsha_m: Number(npsha.toFixed(3)),
+      npshr_m: Number(npshr.toFixed(3)),
+      delta_npsh_m: Number(deltaNpsh.toFixed(3)),
+      npsh_ratio: Number.isFinite(npshRatio) ? Number(npshRatio.toFixed(3)) : null,
+      npsh_status: npshStatusText,
+      v_suction_ms: Number(vSuct.toFixed(3)),
+      v_discharge_ms: Number(vDisch.toFixed(3)),
+      annual_kwh: lcc.annual_kwh,
+      annual_cost_usd: lcc.annual_cost_usd
+    }
+  };
 
-  // Diagnóstico
-  let diagText = [];
-  if (vSuct > 2.0) diagText.push(`⚠️ Velocidad en succión elevada (${vSuct.toFixed(2)} m/s > 2.0 m/s estándar). Aumente el diámetro de aspiración.`);
-  if (vDisch > 3.5) diagText.push(`⚠️ Velocidad en impulsión elevada (${vDisch.toFixed(2)} m/s > 3.5 m/s). Riesgo de golpe de ariete y pérdidas excesivas.`);
-  if (deltaNpsh < 0.5) diagText.push(`🚨 Margen NPSH insuficiente (${deltaNpsh.toFixed(2)} m < 0.5 m). Cavitación inminente: aumente la altura de carga o reduzca pérdidas.`);
-  if (eff < 60) diagText.push(`ℹ️ La bomba está operando fuera de su zona óptima (BEP) con rendimiento bajo (${eff.toFixed(1)}%). Evalúe recortar impulsor o variar RPM.`);
-  if (diagText.length === 0) diagText.push("✅ Sistema operando dentro de parámetros hidrodinámicos normativos recomendados (HI / API).");
-
-  document.getElementById('diag-msg').innerHTML = diagText.join("<br>");
+  return { q, h, eff, npsha, npshr };
 }
 
-function initCharts() {
-  const ctx1 = document.getElementById('mainCurveChart')?.getContext('2d');
-  const ctx2 = document.getElementById('npshPowerChart')?.getContext('2d');
+function updateCharts(
+  effectiveQ, effectiveH, scaledNpshr,
+  pumpInterp, effInterp, npshInterp,
+  systemEvalFn, opMetrics, fluid, suctParams, bep
+) {
+  const qCatalogMax = Math.max(...effectiveQ);
+  const qPlotMax = Math.max(qCatalogMax * 1.12, opMetrics ? opMetrics.q * 1.08 : qCatalogMax * 1.12);
+  const samples = 90;
+  const step = qPlotMax / samples;
 
-  if (ctx1) {
-    mainChart = new Chart(ctx1, {
-      type: 'line',
-      data: {
-        datasets: [
-          {
-            label: 'Curva de Bomba H-Q (m)',
-            borderColor: '#38bdf8',
-            backgroundColor: 'rgba(56, 189, 248, 0.1)',
-            borderWidth: 3,
-            data: [],
-            yAxisID: 'y'
-          },
-          {
-            label: 'Curva del Sistema H_sys (m)',
-            borderColor: '#f59e0b',
-            borderDash: [6, 4],
-            borderWidth: 2.5,
-            data: [],
-            yAxisID: 'y'
-          },
-          {
-            label: 'Punto de Operación',
-            borderColor: '#ef4444',
-            backgroundColor: '#ef4444',
-            pointRadius: 8,
-            pointHoverRadius: 10,
-            showLine: false,
-            data: [],
-            yAxisID: 'y'
-          },
-          {
-            label: 'Rendimiento η (%)',
-            borderColor: '#10b981',
-            borderWidth: 1.5,
-            borderDash: [2, 2],
-            data: [],
-            yAxisID: 'y1'
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: {
-          legend: { labels: { color: '#cbd5e1', font: { family: 'Consolas' } } },
-          tooltip: { backgroundColor: '#0f172a', borderColor: '#334155', borderWidth: 1 }
-        },
-        scales: {
-          x: {
-            title: { display: true, text: 'Caudal Q (m³/h)', color: '#94a3b8' },
-            grid: { color: '#1e293b' },
-            ticks: { color: '#94a3b8' }
-          },
-          y: {
-            title: { display: true, text: 'Altura Manométrica H (m)', color: '#38bdf8' },
-            grid: { color: '#1e293b' },
-            ticks: { color: '#38bdf8' },
-            position: 'left'
-          },
-          y1: {
-            title: { display: true, text: 'Rendimiento η (%)', color: '#10b981' },
-            grid: { drawOnChartArea: false },
-            ticks: { color: '#10b981' },
-            position: 'right',
-            min: 0,
-            max: 100
-          }
-        }
-      }
-    });
-  }
+  const pumpCurve = [];
+  const pumpCurveExtrap = [];
+  const sysCurve = [];
+  const effCurve = [];
+  const npshaCurve = [];
+  const npshrCurve = [];
 
-  if (ctx2) {
-    npshChart = new Chart(ctx2, {
-      type: 'line',
-      data: {
-        datasets: [
-          {
-            label: 'NPSH Requerido (m)',
-            borderColor: '#ec4899',
-            borderWidth: 2.5,
-            data: [],
-            yAxisID: 'y'
-          },
-          {
-            label: 'NPSH Disponible (m)',
-            borderColor: '#06b6d4',
-            borderWidth: 2,
-            borderDash: [4, 4],
-            data: [],
-            yAxisID: 'y'
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { labels: { color: '#cbd5e1' } }
-        },
-        scales: {
-          x: {
-            title: { display: true, text: 'Caudal Q (m³/h)', color: '#94a3b8' },
-            grid: { color: '#1e293b' },
-            ticks: { color: '#94a3b8' }
-          },
-          y: {
-            title: { display: true, text: 'NPSH (m)', color: '#ec4899' },
-            grid: { color: '#1e293b' },
-            ticks: { color: '#ec4899' },
-            min: 0
-          }
-        }
-      }
-    });
-  }
-}
-
-function updateCharts(effectiveQ, pumpInterp, effInterp, npshInterp, systemEvalFn, solverRes, fluid, suctParams) {
-  if (!mainChart || !npshChart) return;
-
-  const qMax = Math.max(...effectiveQ) * 1.15;
-  const numPts = 60;
-  const step = qMax / numPts;
-
-  const dataPumpH = [];
-  const dataSysH = [];
-  const dataEff = [];
-  const dataNpshr = [];
-  const dataNpsha = [];
-
-  for (let q = 0; q <= qMax; q += step) {
-    const hP = Math.max(0, pumpInterp.evaluate(q));
-    const hS = systemEvalFn(q);
-    const eff = Math.max(0, effInterp.evaluate(q));
-    const nr = Math.max(0, npshInterp.evaluate(q));
-
-    // NPSHa variable con Q
+  const evalNpshaAtQ = (q) => {
     const suctLoss = HydraulicsEngine.pipeFrictionLoss(q, suctParams.lengthM, suctParams.diameterM, suctParams.roughnessM, fluid);
     const suctMinor = HydraulicsEngine.minorLosses(q, suctParams.diameterM, suctParams.sumK);
-    const na = HydraulicsEngine.calculateNPSHa(
+    return HydraulicsEngine.calculateNPSHa(
       currentConfig.suction.pSurfaceBarAbs,
       currentConfig.suction.liquidLevelM,
-      suctLoss.hf + suctMinor,
+      (suctLoss.hf || 0) + suctMinor,
       fluid
     );
+  };
 
-    dataPumpH.push({ x: Number(q.toFixed(1)), y: Number(hP.toFixed(2)) });
-    dataSysH.push({ x: Number(q.toFixed(1)), y: Number(hS.toFixed(2)) });
-    dataEff.push({ x: Number(q.toFixed(1)), y: Number(eff.toFixed(1)) });
-    dataNpshr.push({ x: Number(q.toFixed(1)), y: Number(nr.toFixed(2)) });
-    dataNpsha.push({ x: Number(q.toFixed(1)), y: Number(na.toFixed(2)) });
+  for (let i = 0; i <= samples; i++) {
+    const q = i * step;
+    const hP = Math.max(0, pumpInterp.evaluate(q));
+    const hS = Math.max(0, systemEvalFn(q));
+    const eff = Math.max(0, Math.min(100, effInterp.evaluate(q)));
+    const nr = Math.max(0, npshInterp.evaluate(q));
+    const na = evalNpshaAtQ(q);
+
+    if (q <= qCatalogMax + 1e-6) {
+      pumpCurve.push({ x: q, y: hP });
+    }
+    if (q >= qCatalogMax - step) {
+      pumpCurveExtrap.push({ x: q, y: hP });
+    }
+    sysCurve.push({ x: q, y: hS });
+    effCurve.push({ x: q, y: eff });
+    npshaCurve.push({ x: q, y: na });
+    npshrCurve.push({ x: q, y: nr });
   }
 
-  mainChart.data.datasets[0].data = dataPumpH;
-  mainChart.data.datasets[1].data = dataSysH;
-  mainChart.data.datasets[2].data = solverRes.solved ? [{ x: Number(solverRes.q_op.toFixed(1)), y: Number(solverRes.h_op.toFixed(2)) }] : [];
-  mainChart.data.datasets[3].data = dataEff;
-  mainChart.update();
+  const rawNodes = effectiveQ.map((q, idx) => ({ x: q, y: effectiveH[idx] }));
+  const rawNpshrNodes = effectiveQ.map((q, idx) => ({ x: q, y: scaledNpshr[idx] }));
 
-  npshChart.data.datasets[0].data = dataNpshr;
-  npshChart.data.datasets[1].data = dataNpsha;
-  npshChart.update();
+  renderMainCurveSvg(
+    document.getElementById('main-curve-svg'),
+    document.getElementById('main-chart-readout'),
+    {
+      qMax: qPlotMax,
+      qCatalogMax,
+      pumpCurve,
+      pumpCurveExtrap,
+      rawNodes,
+      sysCurve,
+      effCurve,
+      opPoint: opMetrics,
+      bep,
+      evalAtQ: (q) => ({
+        hPump: Math.max(0, pumpInterp.evaluate(q)),
+        hSys: Math.max(0, systemEvalFn(q)),
+        eff: Math.max(0, Math.min(100, effInterp.evaluate(q)))
+      })
+    }
+  );
+
+  renderNpshCurveSvg(
+    document.getElementById('npsh-curve-svg'),
+    document.getElementById('npsh-chart-readout'),
+    {
+      qMax: qPlotMax,
+      npshaCurve,
+      npshrCurve,
+      rawNpshrNodes,
+      opPoint: opMetrics,
+      evalAtQ: (q) => ({
+        npsha: evalNpshaAtQ(q),
+        npshr: Math.max(0, npshInterp.evaluate(q))
+      })
+    }
+  );
 }
 
 function exportJsonProject() {
-  const jsonStr = JSON.stringify(currentConfig, null, 2);
+  const payload = {
+    schema: "pump-system-analyzer-manifest-v1",
+    generated_at: new Date().toISOString(),
+    inputs: currentConfig,
+    results: lastAnalysis
+  };
+  const jsonStr = JSON.stringify(payload, null, 2);
   const blob = new Blob([jsonStr], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `pump_analysis_${currentConfig.pumpName.replace(/\s+/g, '_')}.json`;
+  a.download = `pump_analysis_${currentConfig.pumpName.replace(/[^a-zA-Z0-9_-]+/g, '_')}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -675,7 +816,7 @@ function exportCsvData() {
   currentConfig.points.forEach(p => {
     csv += `${p.q},${p.h},${p.eff},${p.power},${p.npsh}\n`;
   });
-  const blob = new Blob([csv], { type: 'text/csv' });
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

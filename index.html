@@ -1,520 +1,572 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme-pref="system" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>pump-system-analyzer — Simulador Termo-Hidráulico & Auditor de Cavitación NPSH</title>
-  
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- FontAwesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <!-- KaTeX for math formulas -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
-
-  <!-- Custom Styles -->
+  <title>pump-system-analyzer — Análisis hidráulico de sistemas de bombeo</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Cpath d='M5 10 Q16 11 27 23' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3Cpath d='M5 25 Q16 24 27 9' fill='none' stroke='%237ab3ff' stroke-width='2' stroke-dasharray='3 2'/%3E%3Ccircle cx='18.5' cy='16.5' r='3' fill='%23ff6b60'/%3E%3C/svg%3E">
+  <script>
+    (function () {
+      var pref = 'system';
+      try {
+        var saved = localStorage.getItem('psa-theme');
+        if (saved === 'system' || saved === 'dark' || saved === 'light') pref = saved;
+      } catch (e) {}
+      var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var resolved = pref === 'system' ? (dark ? 'dark' : 'light') : pref;
+      document.documentElement.dataset.themePref = pref;
+      document.documentElement.dataset.theme = resolved;
+    })();
+  </script>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="flex flex-col min-h-screen text-slate-100 antialiased selection:bg-sky-500 selection:text-white">
+<body>
 
-  <!-- Header -->
-  <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-50 shadow-md">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex items-center justify-between h-16">
-        
-        <!-- Logo & Branding -->
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400 text-xl shadow-inner">
-            <i class="fa-solid fa-water"></i>
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="text-lg font-bold tracking-tight text-white font-mono">pump-system-analyzer</span>
-              <span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-sky-950 text-sky-400 border border-sky-800">v2.0.0</span>
-            </div>
-            <p class="text-xs text-slate-400 hidden sm:block">Simulador Termo-Hidráulico, Punto de Operación & Auditor de Cavitación NPSH</p>
-          </div>
-        </div>
-
-        <!-- Navigation Tabs -->
-        <nav class="hidden md:flex space-x-1">
-          <button class="nav-tab-btn active-tab px-3 py-2 text-xs font-semibold rounded-t flex items-center gap-1.5 transition" data-tab="workbench">
-            <i class="fa-solid fa-chart-line"></i> Simulación & Curvas
-          </button>
-          <button class="nav-tab-btn inactive-tab px-3 py-2 text-xs font-semibold rounded-t flex items-center gap-1.5 transition" data-tab="catalog">
-            <i class="fa-solid fa-table-list"></i> Catálogo & Puntos
-          </button>
-          <button class="nav-tab-btn inactive-tab px-3 py-2 text-xs font-semibold rounded-t flex items-center gap-1.5 transition" data-tab="npsh-audit">
-            <i class="fa-solid fa-triangle-exclamation"></i> Auditoría NPSH
-          </button>
-          <button class="nav-tab-btn inactive-tab px-3 py-2 text-xs font-semibold rounded-t flex items-center gap-1.5 transition" data-tab="theory">
-            <i class="fa-solid fa-book-bookmark"></i> Tratado & Ecuaciones
-          </button>
-        </nav>
-
-        <!-- Tools: Preset & GitHub -->
-        <div class="flex items-center gap-2">
-          <button id="print-report-btn" title="Imprimir / Exportar PDF de Ficha Técnica" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded text-xs font-semibold flex items-center gap-1.5 transition shadow">
-            <i class="fa-solid fa-print"></i> <span class="hidden sm:inline">Reporte</span>
-          </button>
-          <a href="https://github.com/lorenhey/pump-system-analyzer" target="_blank" rel="noopener noreferrer" class="text-slate-400 hover:text-white p-2 text-sm" title="Ver Repositorio en GitHub">
-            <i class="fa-brands fa-github"></i>
-          </a>
-        </div>
+  <!-- Cabecera estática -->
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="masthead-title">
+        <h1>pump-system-analyzer</h1>
+        <p class="subtitle">Cálculo de punto operativo, curvas características y verificación NPSH — <span class="mono">H<sub>bomba</sub>(Q) = H<sub>sistema</sub>(Q)</span></p>
       </div>
-    </div>
 
-    <!-- Mobile Navigation Bar -->
-    <div class="md:hidden flex overflow-x-auto px-2 border-t border-slate-800 py-1 space-x-1 bg-slate-950">
-      <button class="nav-tab-btn active-tab px-2.5 py-1 text-xs whitespace-nowrap rounded" data-tab="workbench">Simulación</button>
-      <button class="nav-tab-btn inactive-tab px-2.5 py-1 text-xs whitespace-nowrap rounded" data-tab="catalog">Catálogo</button>
-      <button class="nav-tab-btn inactive-tab px-2.5 py-1 text-xs whitespace-nowrap rounded" data-tab="npsh-audit">NPSH</button>
-      <button class="nav-tab-btn inactive-tab px-2.5 py-1 text-xs whitespace-nowrap rounded" data-tab="theory">Teoría</button>
+      <div class="masthead-actions">
+        <div class="theme-control">
+          <span class="theme-label">Tema:</span>
+          <div class="theme-switch" role="group" aria-label="Seleccionar tema visual">
+            <button type="button" class="theme-btn" data-theme-choice="system" aria-pressed="true">Sistema</button>
+            <button type="button" class="theme-btn" data-theme-choice="dark" aria-pressed="false">Oscuro</button>
+            <button type="button" class="theme-btn" data-theme-choice="light" aria-pressed="false">Claro</button>
+          </div>
+        </div>
+        <button type="button" id="print-report-btn" class="btn">Imprimir ficha</button>
+        <a href="https://github.com/lorenhey/pump-system-analyzer" target="_blank" rel="noopener noreferrer">Repositorio GitHub</a>
+      </div>
     </div>
   </header>
 
-  <!-- Main Container -->
-  <main class="flex-grow max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+  <!-- Cuerpo principal: índice lateral + hoja técnica -->
+  <div class="shell">
 
-    <!-- Preset Selector Bar -->
-    <div class="card-panel p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-l-4 border-sky-500 shadow-lg">
-      <div class="flex items-center gap-3">
-        <i class="fa-solid fa-sliders text-sky-400 text-lg"></i>
-        <div>
-          <label class="text-xs font-bold text-slate-300 block uppercase tracking-wider">Plantilla / Preset Industrial</label>
-          <select id="preset-selector" class="w-full sm:w-80 font-medium text-sky-300 mt-1 cursor-pointer"></select>
-        </div>
-      </div>
-      <div class="flex items-center gap-2 w-full md:w-auto justify-end">
-        <button id="export-json-btn" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded text-xs text-slate-300 font-mono flex items-center gap-1.5">
-          <i class="fa-solid fa-file-code"></i> JSON Manifest
-        </button>
-        <button id="export-csv-btn" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded text-xs text-slate-300 font-mono flex items-center gap-1.5">
-          <i class="fa-solid fa-file-csv"></i> CSV Curva
-        </button>
-      </div>
-    </div>
+    <aside class="rail" aria-label="Navegación y caso de estudio">
+      <p class="rail-heading">Secciones</p>
+      <ul class="rail-nav">
+        <li><button type="button" class="rail-nav-btn is-active" data-tab="workbench">1. Hoja de cálculo</button></li>
+        <li><button type="button" class="rail-nav-btn" data-tab="catalog">2. Curva de catálogo</button></li>
+        <li><button type="button" class="rail-nav-btn" data-tab="npsh-audit">3. Verificación NPSH</button></li>
+        <li><button type="button" class="rail-nav-btn" data-tab="theory">4. Modelo matemático</button></li>
+      </ul>
 
-    <!-- TAB 1: WORKBENCH (SIMULACIÓN & CURVAS) -->
-    <section id="tab-workbench" class="tab-content space-y-6">
-      
-      <!-- Key KPI Cards Row -->
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div class="card-panel p-3 text-center border-t-2 border-sky-400">
-          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Caudal Q_op</span>
-          <div id="op-q" class="text-xl font-mono font-black text-white mt-1">--</div>
-          <span class="text-[10px] text-slate-500">Punto de Trabajo</span>
+      <div class="rail-controls-row">
+        <div class="rail-block">
+          <label for="preset-selector">Caso de referencia (sintético)</label>
+          <select id="preset-selector"></select>
         </div>
-        <div class="card-panel p-3 text-center border-t-2 border-amber-400">
-          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Altura H_op</span>
-          <div id="op-h" class="text-xl font-mono font-black text-amber-300 mt-1">--</div>
-          <span class="text-[10px] text-slate-500">Altura Manométrica</span>
-        </div>
-        <div class="card-panel p-3 text-center border-t-2 border-emerald-400">
-          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Rendimiento η</span>
-          <div id="op-eff" class="text-xl font-mono font-black text-emerald-400 mt-1">--</div>
-          <span class="text-[10px] text-slate-500">Eficiencia Hidráulica</span>
-        </div>
-        <div class="card-panel p-3 text-center border-t-2 border-purple-400">
-          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Potencia Eje</span>
-          <div id="op-power" class="text-xl font-mono font-black text-purple-300 mt-1">--</div>
-          <span class="text-[10px] text-slate-500">Potencia al Freno</span>
-        </div>
-        <div class="card-panel p-3 text-center border-t-2 border-rose-400">
-          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Margen NPSH</span>
-          <div id="res-delta-npsh" class="text-xl font-mono font-black text-rose-300 mt-1">--</div>
-          <div id="npsh-status-badge" class="mt-1 inline-block px-1.5 py-0.5 rounded text-[9px] font-bold badge-safe">CALCULANDO</div>
-        </div>
-        <div class="card-panel p-3 text-center border-t-2 border-indigo-400">
-          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">OPEX Anual</span>
-          <div id="op-annual-cost" class="text-xl font-mono font-black text-indigo-300 mt-1">--</div>
-          <span id="op-annual-kwh" class="text-[10px] text-slate-400 block truncate">--</span>
+
+        <div class="rail-block">
+          <p class="rail-heading">Exportación</p>
+          <div class="rail-actions">
+            <button type="button" id="export-json-btn" class="btn">Exportar JSON</button>
+            <button type="button" id="export-csv-btn" class="btn">Exportar curva CSV</button>
+          </div>
         </div>
       </div>
 
-      <!-- Main Layout: Left Parameters & Right Charts -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-        <!-- Left Controls Column (4 cols) -->
-        <div class="lg:col-span-4 space-y-4">
-          
-          <!-- Accordion 1: Bomba & VFD -->
-          <div class="card-panel p-4 space-y-3">
-            <h3 class="text-sm font-bold text-white flex items-center justify-between">
-              <span><i class="fa-solid fa-gears text-sky-400 mr-1.5"></i> Bomba & Leyes de Afinidad</span>
-              <span class="text-xs font-mono text-slate-400">API 610 / ISO 5199</span>
-            </h3>
-
-            <div>
-              <label class="text-xs text-slate-400 block">Nombre / Identificación</label>
-              <input type="text" id="pump-name" class="w-full mt-1">
-            </div>
-
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="text-xs text-slate-400 block">Velocidad Nominal</label>
-                <div class="flex items-center gap-1 mt-1">
-                  <input type="number" id="speed-rpm" class="w-full">
-                  <span class="text-xs text-slate-400 font-mono">RPM</span>
-                </div>
-              </div>
-              <div>
-                <label class="text-xs text-slate-400 block">Configuración</label>
-                <select id="staging-mode" class="w-full mt-1">
-                  <option value="single">1 Bomba Individual</option>
-                  <option value="parallel">2 en Paralelo (2x Q)</option>
-                  <option value="series">2 en Serie (2x H)</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- VFD Slider -->
-            <div class="bg-slate-800/40 p-2.5 rounded border border-slate-700/60 space-y-1">
-              <div class="flex justify-between text-xs">
-                <span class="text-slate-300 font-medium"><i class="fa-solid fa-gauge-high text-amber-400 mr-1"></i> Variador VFD (Velocidad)</span>
-                <span id="vfd-speed-val" class="font-mono text-amber-400 font-bold">100 %</span>
-              </div>
-              <input type="range" id="vfd-speed-slider" min="50" max="115" step="1" value="100" class="w-full accent-amber-400 cursor-pointer">
-              <div class="flex justify-between text-[10px] text-slate-500">
-                <span>50% (Mínimo térmico)</span>
-                <span>100%</span>
-                <span>115% (Sobrefrecuencia)</span>
-              </div>
-            </div>
-
-            <!-- Impeller Trim Slider -->
-            <div class="bg-slate-800/40 p-2.5 rounded border border-slate-700/60 space-y-1">
-              <div class="flex justify-between text-xs">
-                <span class="text-slate-300 font-medium"><i class="fa-solid fa-compact-disc text-sky-400 mr-1"></i> Recorte de Impulsor</span>
-                <span id="impeller-trim-val" class="font-mono text-sky-400 font-bold">100 %</span>
-              </div>
-              <input type="range" id="impeller-trim-slider" min="80" max="105" step="1" value="100" class="w-full accent-sky-400 cursor-pointer">
-            </div>
-          </div>
-
-          <!-- Accordion 2: Fluido & Temperatura -->
-          <div class="card-panel p-4 space-y-3">
-            <h3 class="text-sm font-bold text-white flex items-center justify-between">
-              <span><i class="fa-solid fa-temperature-half text-rose-400 mr-1.5"></i> Fluido & Propiedades Térmicas</span>
-              <span class="text-xs font-mono text-slate-400">IAPWS-97</span>
-            </h3>
-
-            <div>
-              <div class="flex justify-between text-xs mb-1">
-                <label class="text-slate-300 font-medium">Temperatura del Líquido</label>
-                <span class="font-mono text-rose-400 font-bold" id="temp-display">25 °C</span>
-              </div>
-              <input type="range" id="fluid-temp" min="5" max="120" step="1" value="25" class="w-full accent-rose-400 cursor-pointer" oninput="document.getElementById('temp-display').textContent = this.value + ' °C'">
-            </div>
-
-            <div class="grid grid-cols-3 gap-2 text-center bg-slate-800/50 p-2 rounded border border-slate-800">
-              <div>
-                <span class="text-[10px] text-slate-400 block">Densidad ρ</span>
-                <span id="fluid-density-val" class="text-xs font-mono font-bold text-white">997 kg/m³</span>
-              </div>
-              <div>
-                <span class="text-[10px] text-slate-400 block">Presión Vapor P_v</span>
-                <span id="fluid-vapor-val" class="text-xs font-mono font-bold text-amber-300">3.17 kPa</span>
-              </div>
-              <div>
-                <span class="text-[10px] text-slate-400 block">Viscosidad μ</span>
-                <span id="fluid-visc-val" class="text-xs font-mono font-bold text-sky-300">0.89 mPa.s</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Accordion 3: Cañería de Succión e Impulsión -->
-          <div class="card-panel p-4 space-y-3">
-            <h3 class="text-sm font-bold text-white flex items-center justify-between">
-              <span><i class="fa-solid fa-arrows-split-up-and-left text-emerald-400 mr-1.5"></i> Instalación & Cañería</span>
-              <span class="text-xs font-mono text-slate-400">Darcy-Weisbach</span>
-            </h3>
-
-            <!-- Succión -->
-            <div class="border-b border-slate-800 pb-3 space-y-2">
-              <span class="text-xs font-bold text-sky-400 block flex items-center gap-1">
-                <i class="fa-solid fa-arrow-down-to-bracket"></i> Línea de Succión (Aspiración)
-              </span>
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span class="text-slate-400">Longitud L (m)</span>
-                  <input type="number" id="suct-len" class="w-full mt-0.5" step="0.5">
-                </div>
-                <div>
-                  <span class="text-slate-400">Diámetro D (mm)</span>
-                  <input type="number" id="suct-diam" class="w-full mt-0.5" step="5">
-                </div>
-                <div>
-                  <span class="text-slate-400">Pérdidas K_minor</span>
-                  <input type="number" id="suct-k" class="w-full mt-0.5" step="0.1">
-                </div>
-                <div>
-                  <span class="text-slate-400">Nivel Líquido Z_s (m)</span>
-                  <input type="number" id="suct-z" class="w-full mt-0.5" step="0.5" title="Positivo: En carga. Negativo: En aspiración bajo nivel bomba">
-                </div>
-              </div>
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span class="text-slate-400">Presión Tanque (bar abs)</span>
-                  <input type="number" id="suct-p-abs" class="w-full mt-0.5" step="0.05">
-                </div>
-                <div>
-                  <span class="text-slate-400">Rugosidad ε (mm)</span>
-                  <input type="number" id="suct-rough" class="w-full mt-0.5" step="0.005">
-                </div>
-              </div>
-            </div>
-
-            <!-- Descarga -->
-            <div class="space-y-2">
-              <span class="text-xs font-bold text-amber-400 block flex items-center gap-1">
-                <i class="fa-solid fa-arrow-up-from-bracket"></i> Línea de Impulsión (Descarga)
-              </span>
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span class="text-slate-400">Longitud L (m)</span>
-                  <input type="number" id="disch-len" class="w-full mt-0.5" step="1">
-                </div>
-                <div>
-                  <span class="text-slate-400">Diámetro D (mm)</span>
-                  <input type="number" id="disch-diam" class="w-full mt-0.5" step="5">
-                </div>
-                <div>
-                  <span class="text-slate-400">Pérdidas K_minor</span>
-                  <input type="number" id="disch-k" class="w-full mt-0.5" step="0.2">
-                </div>
-                <div>
-                  <span class="text-slate-400">Cota Descarga Z_d (m)</span>
-                  <input type="number" id="disch-z" class="w-full mt-0.5" step="0.5">
-                </div>
-              </div>
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span class="text-slate-400">Presión Destino (bar abs)</span>
-                  <input type="number" id="disch-p-abs" class="w-full mt-0.5" step="0.1">
-                </div>
-                <div>
-                  <span class="text-slate-400">Rugosidad ε (mm)</span>
-                  <input type="number" id="disch-rough" class="w-full mt-0.5" step="0.005">
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Accordion 4: Costos & Energía -->
-          <div class="card-panel p-4 space-y-2">
-            <h3 class="text-sm font-bold text-white flex items-center justify-between">
-              <span><i class="fa-solid fa-bolt text-yellow-400 mr-1.5"></i> Parámetros OPEX & Motor</span>
-            </h3>
-            <div class="grid grid-cols-3 gap-2 text-xs">
-              <div>
-                <span class="text-slate-400">Horas/año</span>
-                <input type="number" id="energy-hours" class="w-full mt-0.5" step="500">
-              </div>
-              <div>
-                <span class="text-slate-400">Tarifa ($/kWh)</span>
-                <input type="number" id="energy-tariff" class="w-full mt-0.5" step="0.01">
-              </div>
-              <div>
-                <span class="text-slate-400">η Motor (%)</span>
-                <input type="number" id="motor-eff" class="w-full mt-0.5" step="0.5">
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Right Charts & Diagnostics Column (8 cols) -->
-        <div class="lg:col-span-8 space-y-4">
-          
-          <!-- Chart 1: Curva H-Q vs Curva de Sistema -->
-          <div class="card-panel p-4 space-y-3">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-800 pb-2">
-              <h2 class="text-sm font-bold text-white flex items-center gap-2">
-                <i class="fa-solid fa-chart-area text-sky-400"></i> Curva Característica de Bomba vs. Curva de la Instalación
-              </h2>
-              <span class="text-xs font-mono text-slate-400">H_pump(Q) = H_sys(Q)</span>
-            </div>
-            
-            <div class="relative w-full h-80">
-              <canvas id="mainCurveChart"></canvas>
-            </div>
-          </div>
-
-          <!-- Chart 2: NPSHa vs NPSHr & Potencia -->
-          <div class="card-panel p-4 space-y-3">
-            <div class="flex justify-between items-center border-b border-slate-800 pb-2">
-              <h2 class="text-sm font-bold text-white flex items-center gap-2">
-                <i class="fa-solid fa-wave-square text-rose-400"></i> Cavitación: NPSH Requerido (Catálogo) vs NPSH Disponible (Instalación)
-              </h2>
-              <span class="text-xs font-mono text-slate-400">Margen = NPSHa - NPSHr</span>
-            </div>
-            
-            <div class="relative w-full h-56">
-              <canvas id="npshPowerChart"></canvas>
-            </div>
-          </div>
-
-          <!-- Diagnostic & Hydraulic Check Box -->
-          <div class="card-panel p-4 bg-slate-900/90 border border-slate-800 space-y-2">
-            <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
-              <i class="fa-solid fa-stethoscope text-sky-400"></i> Diagnóstico Hidrodinámico & Velocidades
-            </h3>
-            
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs py-1 border-b border-slate-800 font-mono">
-              <div>Velocidad Succión: <span id="v-suct" class="text-white font-bold">--</span></div>
-              <div>Velocidad Impulsión: <span id="v-disch" class="text-white font-bold">--</span></div>
-              <div>Potencia Eléctrica: <span id="op-electrical" class="text-white font-bold">--</span></div>
-              <div>Consumo Específico: <span id="res-spec-energy" class="text-white font-bold">--</span></div>
-            </div>
-
-            <div id="diag-msg" class="text-xs text-slate-300 leading-relaxed pt-1">
-              Cargando simulación...
-            </div>
-          </div>
-
-        </div>
+      <div class="rail-meta">
+        <div>Ejecución local en navegador, sin librerías externas.</div>
+        <div>Unidades SI: m³/h, m, bar abs, °C, kW.</div>
+        <div>Referencias: ANSI/HI 9.6.1, 9.6.3, ISO 5199, API 610.</div>
       </div>
-    </section>
+    </aside>
 
-    <!-- TAB 2: CATALOG & DATA TABLE -->
-    <section id="tab-catalog" class="tab-content hidden space-y-4">
-      <div class="card-panel p-5 space-y-4">
-        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-3">
-          <div>
-            <h2 class="text-base font-bold text-white flex items-center gap-2">
-              <i class="fa-solid fa-table text-sky-400"></i> Editor de Puntos de Curva de Bomba
-            </h2>
-            <p class="text-xs text-slate-400 mt-0.5">Ingresá los puntos del catálogo del fabricante. La interpolación PCHIP garantiza conservación de curvatura monótona.</p>
-          </div>
-          <button id="add-point-btn" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-semibold flex items-center gap-1.5 shadow">
-            <i class="fa-solid fa-plus"></i> Agregar Fila
-          </button>
+    <main class="content">
+
+      <!-- SECCIÓN 1: HOJA DE CÁLCULO -->
+      <section id="tab-workbench" class="tab-content">
+        <div class="section-header">
+          <h2>1. Hoja de cálculo del sistema de bombeo</h2>
+          <span class="section-meta mono" id="active-pump-summary">--</span>
         </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
+        <!-- Resumen tabular del punto operativo -->
+        <dl class="spec-grid-dl" aria-label="Resumen del punto de operación">
+          <div class="spec-cell">
+            <dt>Caudal operativo Q<sub>op</sub></dt>
+            <dd>
+              <span id="op-q" class="nowrap">--</span>
+              <span class="spec-sub" id="res-bep-region">Relación BEP: --</span>
+            </dd>
+          </div>
+          <div class="spec-cell">
+            <dt>Altura manométrica H<sub>op</sub></dt>
+            <dd>
+              <span id="op-h" class="nowrap">--</span>
+              <span class="spec-sub" id="op-h-split">Estática / fricción: --</span>
+            </dd>
+          </div>
+          <div class="spec-cell">
+            <dt>Rendimiento η</dt>
+            <dd>
+              <span id="op-eff" class="nowrap">--</span>
+              <span class="spec-sub" id="res-bep-point">BEP curva: --</span>
+            </dd>
+          </div>
+          <div class="spec-cell">
+            <dt>Potencia al eje P<sub>eje</sub></dt>
+            <dd>
+              <span id="op-power" class="nowrap">--</span>
+              <span class="spec-sub" id="op-electrical-sub">Eléctrica: --</span>
+            </dd>
+          </div>
+          <div class="spec-cell">
+            <dt>Margen ΔNPSH (NPSH<sub>a</sub> − NPSH<sub>r</sub>)</dt>
+            <dd>
+              <span id="res-delta-npsh" class="nowrap">--</span>
+              <span class="spec-sub" id="op-npsh-pair">NPSHa / NPSHr: --</span>
+            </dd>
+          </div>
+          <div class="spec-cell">
+            <dt>Estado de cavitación</dt>
+            <dd>
+              <span id="npsh-status-badge" class="status-tag">CALCULANDO</span>
+              <span class="spec-sub" id="op-npsh-ratio-sub">Relación: --</span>
+            </dd>
+          </div>
+          <div class="spec-cell">
+            <dt>Consumo específico</dt>
+            <dd>
+              <span id="res-spec-energy" class="nowrap">--</span>
+              <span class="spec-sub" id="op-hydraulic-sub">Potencia hidráulica: --</span>
+            </dd>
+          </div>
+          <div class="spec-cell">
+            <dt>Costo energético anual</dt>
+            <dd>
+              <span id="op-annual-cost" class="nowrap">--</span>
+              <span class="spec-sub" id="op-annual-kwh">--</span>
+            </dd>
+          </div>
+        </dl>
+
+        <div id="solver-notice" class="notice-line hidden" role="status"></div>
+
+        <!-- Gráficos + tabla de desglose a la izquierda; parámetros editables a la derecha -->
+        <div class="calc-layout">
+
+          <div class="plots-column">
+            <figure class="figure-block" style="margin:0;">
+              <div class="figure-head">
+                <h3>Figura 1. Curva de bomba H(Q), instalación H<sub>sys</sub>(Q) y rendimiento η(Q)</h3>
+                <span class="section-meta mono">Interpolación PCHIP</span>
+              </div>
+              <div class="figure-legend">
+                <span class="legend-item" style="color:var(--curve-pump)"><span class="legend-swatch"></span><span>H<sub>bomba</sub>(Q)</span></span>
+                <span class="legend-item" style="color:var(--curve-pump)"><span class="legend-ring"></span><span>Puntos de catálogo</span></span>
+                <span class="legend-item" style="color:var(--curve-sys)"><span class="legend-swatch dashed"></span><span>H<sub>sistema</sub>(Q)</span></span>
+                <span class="legend-item" style="color:var(--curve-eff)"><span class="legend-swatch dotted"></span><span>η(Q)</span></span>
+                <span class="legend-item" style="color:var(--curve-op)"><span class="legend-dot"></span><span>Punto operativo</span></span>
+              </div>
+              <div class="chart-container">
+                <svg id="main-curve-svg" class="chart-svg" role="img" aria-label="Curvas de bomba, sistema y rendimiento"></svg>
+              </div>
+              <div id="main-chart-readout" class="chart-readout">Calculando...</div>
+            </figure>
+
+            <figure class="figure-block" style="margin:0;">
+              <div class="figure-head">
+                <h3>Figura 2. NPSH disponible (instalación) vs. NPSH requerido (bomba)</h3>
+                <span class="section-meta mono">ΔNPSH = NPSH<sub>a</sub> − NPSH<sub>r</sub></span>
+              </div>
+              <div class="figure-legend">
+                <span class="legend-item" style="color:var(--curve-npsha)"><span class="legend-swatch"></span><span>NPSH<sub>a</sub>(Q) disponible</span></span>
+                <span class="legend-item" style="color:var(--curve-npshr)"><span class="legend-swatch dashed"></span><span>NPSH<sub>r</sub>(Q) requerido</span></span>
+                <span class="legend-item" style="color:var(--curve-npshr)"><span class="legend-ring"></span><span>Puntos NPSH<sub>r</sub> catálogo</span></span>
+              </div>
+              <div class="chart-container">
+                <svg id="npsh-curve-svg" class="chart-svg" role="img" aria-label="Curvas de NPSH disponible y requerido"></svg>
+              </div>
+              <div id="npsh-chart-readout" class="chart-readout">Calculando...</div>
+            </figure>
+
+            <div class="diag-block">
+              <h3>Verificación hidráulica y observaciones</h3>
+              <table class="data-table">
+                <tbody>
+                  <tr>
+                    <th>Velocidad en aspiración</th>
+                    <td id="v-suct" class="num">--</td>
+                    <th>Velocidad en impulsión</th>
+                    <td id="v-disch" class="num">--</td>
+                  </tr>
+                  <tr>
+                    <th>Altura estática total (Δz + ΔP/ρg)</th>
+                    <td id="res-h-static" class="num">--</td>
+                    <th>Pérdidas totales de fricción + ΣK</th>
+                    <td id="res-h-friction" class="num">--</td>
+                  </tr>
+                  <tr>
+                    <th>Potencia hidráulica</th>
+                    <td id="op-hydraulic" class="num">--</td>
+                    <th>Potencia eléctrica absorbida</th>
+                    <td id="op-electrical" class="num">--</td>
+                  </tr>
+                </tbody>
+              </table>
+              <ul id="diag-msg" class="diag-list">
+                <li>Calculando condiciones de operación...</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Columna de parámetros editables -->
+          <div class="inputs-column">
+
+            <fieldset class="param-group">
+              <legend>1. Bomba y accionamiento</legend>
+
+              <div class="field-row field">
+                <label for="pump-name">Identificación / modelo</label>
+                <input type="text" id="pump-name">
+              </div>
+
+              <div class="field-row field-grid-2">
+                <div class="field">
+                  <label for="speed-rpm">Velocidad nominal (RPM)</label>
+                  <input type="number" id="speed-rpm" step="10" min="100">
+                </div>
+                <div class="field">
+                  <label for="staging-mode">Arreglo hidráulico</label>
+                  <select id="staging-mode">
+                    <option value="single">1 bomba individual</option>
+                    <option value="parallel">2 en paralelo (2×Q)</option>
+                    <option value="series">2 en serie (2×H)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field-inline-header">
+                  <label for="vfd-speed-slider">Variador VFD (N/N<sub>nom</sub>)</label>
+                  <span class="mono"><span id="vfd-speed-val">100 %</span> (<span id="effective-rpm-val">1450 RPM</span>)</span>
+                </div>
+                <input type="range" id="vfd-speed-slider" min="50" max="115" step="1" value="100">
+                <div class="range-scale"><span>50%</span><span>100%</span><span>115%</span></div>
+              </div>
+
+              <div class="field-row">
+                <div class="field-inline-header">
+                  <label for="impeller-trim-slider">Recorte de impulsor (D/D<sub>nom</sub>)</label>
+                  <span id="impeller-trim-val" class="mono">100 %</span>
+                </div>
+                <input type="range" id="impeller-trim-slider" min="80" max="105" step="1" value="100">
+                <div class="range-scale"><span>80%</span><span>100%</span><span>105%</span></div>
+              </div>
+            </fieldset>
+
+            <fieldset class="param-group">
+              <legend>2. Propiedades del fluido (agua)</legend>
+              <div class="field-row">
+                <div class="field-inline-header">
+                  <label for="fluid-temp">Temperatura del líquido</label>
+                  <span id="temp-display" class="mono">25 °C</span>
+                </div>
+                <input type="range" id="fluid-temp" min="5" max="120" step="1" value="25">
+                <div class="range-scale"><span>5 °C</span><span>60 °C</span><span>120 °C</span></div>
+              </div>
+              <table class="fluid-props-table" aria-label="Propiedades termofísicas calculadas">
+                <thead>
+                  <tr>
+                    <th>ρ (densidad)</th>
+                    <th>P<sub>v</sub> (vapor)</th>
+                    <th>μ (viscosidad)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td id="fluid-density-val">--</td>
+                    <td id="fluid-vapor-val">--</td>
+                    <td id="fluid-visc-val">--</td>
+                  </tr>
+                </tbody>
+              </table>
+            </fieldset>
+
+            <fieldset class="param-group">
+              <legend>3. Línea de aspiración (succión)</legend>
+              <div class="field-row field-grid-2">
+                <div class="field">
+                  <label for="suct-len">Longitud L (m)</label>
+                  <input type="number" id="suct-len" step="0.5" min="0">
+                </div>
+                <div class="field">
+                  <label for="suct-diam">Diámetro D (mm)</label>
+                  <input type="number" id="suct-diam" step="5" min="10">
+                </div>
+                <div class="field">
+                  <label for="suct-k">Accesorios ΣK</label>
+                  <input type="number" id="suct-k" step="0.1" min="0">
+                </div>
+                <div class="field">
+                  <label for="suct-z">Nivel líquido Z<sub>s</sub> (m)</label>
+                  <input type="number" id="suct-z" step="0.5" title="Positivo: en carga. Negativo: en aspiración bajo eje de bomba">
+                </div>
+                <div class="field">
+                  <label for="suct-p-abs">Presión tanque (bar abs)</label>
+                  <input type="number" id="suct-p-abs" step="0.05" min="0.1">
+                </div>
+                <div class="field">
+                  <label for="suct-rough">Rugosidad ε (mm)</label>
+                  <input type="number" id="suct-rough" step="0.005" min="0.001">
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="param-group">
+              <legend>4. Línea de impulsión (descarga)</legend>
+              <div class="field-row field-grid-2">
+                <div class="field">
+                  <label for="disch-len">Longitud L (m)</label>
+                  <input type="number" id="disch-len" step="1" min="0">
+                </div>
+                <div class="field">
+                  <label for="disch-diam">Diámetro D (mm)</label>
+                  <input type="number" id="disch-diam" step="5" min="10">
+                </div>
+                <div class="field">
+                  <label for="disch-k">Accesorios ΣK</label>
+                  <input type="number" id="disch-k" step="0.2" min="0">
+                </div>
+                <div class="field">
+                  <label for="disch-z">Cota descarga Z<sub>d</sub> (m)</label>
+                  <input type="number" id="disch-z" step="0.5">
+                </div>
+                <div class="field">
+                  <label for="disch-p-abs">Presión destino (bar abs)</label>
+                  <input type="number" id="disch-p-abs" step="0.1" min="0.1">
+                </div>
+                <div class="field">
+                  <label for="disch-rough">Rugosidad ε (mm)</label>
+                  <input type="number" id="disch-rough" step="0.005" min="0.001">
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="param-group">
+              <legend>5. Operación y energía (OPEX)</legend>
+              <div class="field-grid-3">
+                <div class="field">
+                  <label for="energy-hours">Horas/año</label>
+                  <input type="number" id="energy-hours" step="500" min="0" max="8760">
+                </div>
+                <div class="field">
+                  <label for="energy-tariff">USD/kWh</label>
+                  <input type="number" id="energy-tariff" step="0.01" min="0">
+                </div>
+                <div class="field">
+                  <label for="motor-eff">η motor (%)</label>
+                  <input type="number" id="motor-eff" step="0.5" min="50" max="100">
+                </div>
+              </div>
+            </fieldset>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- SECCIÓN 2: CURVA DE CATÁLOGO -->
+      <section id="tab-catalog" class="tab-content hidden">
+        <div class="section-header">
+          <h2>2. Datos originales de curva de catálogo</h2>
+          <span class="section-meta">Puntos sin modificar separados del modelo interpolado PCHIP</span>
+        </div>
+
+        <div class="table-toolbar">
+          <p>Ingrese o edite los puntos discretos de la curva del fabricante a velocidad y diámetro nominales. Los caudales deben ser estrictamente crecientes.</p>
+          <div class="table-toolbar-actions">
+            <button type="button" id="sort-points-btn" class="btn">Ordenar por Q</button>
+            <button type="button" id="add-point-btn" class="btn btn-primary">Agregar punto</button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table catalog-table">
             <thead>
-              <tr class="border-b border-slate-700 bg-slate-800/60 text-slate-300 text-xs font-bold uppercase tracking-wider">
-                <th class="p-2.5">Caudal Q (m³/h)</th>
-                <th class="p-2.5">Altura H (m)</th>
-                <th class="p-2.5">Rendimiento η (%)</th>
-                <th class="p-2.5">Potencia P (kW)</th>
-                <th class="p-2.5">NPSHr (m)</th>
-                <th class="p-2.5 text-center">Acción</th>
+              <tr>
+                <th class="num">Caudal Q (m³/h)</th>
+                <th class="num">Altura H (m)</th>
+                <th class="num">Rendimiento η (%)</th>
+                <th class="num">Potencia P (kW)</th>
+                <th class="num">NPSH<sub>r</sub> (m)</th>
+                <th>Acción</th>
               </tr>
             </thead>
-            <tbody id="points-tbody">
-              <!-- Rendered via JS -->
-            </tbody>
+            <tbody id="points-tbody"></tbody>
           </table>
         </div>
+      </section>
+
+      <!-- SECCIÓN 3: VERIFICACIÓN NPSH -->
+      <section id="tab-npsh-audit" class="tab-content hidden">
+        <div class="section-header">
+          <h2>3. Verificación de cavitación y desglose NPSH</h2>
+          <span class="section-meta">Criterio de margen según ANSI/HI 9.6.1 y API 610</span>
+        </div>
+
+        <table class="data-table" style="margin-bottom: 20px;">
+          <thead>
+            <tr>
+              <th>Magnitud</th>
+              <th class="num">Valor en Q<sub>op</sub></th>
+              <th>Criterio de referencia</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>NPSH disponible (NPSH<sub>a</sub>)</td>
+              <td id="res-npsha" class="num">--</td>
+              <td>Carga absoluta neta sobre la presión de vapor en la brida de aspiración</td>
+            </tr>
+            <tr>
+              <td>NPSH requerido (NPSH<sub>r</sub> / NPSH<sub>3</sub>)</td>
+              <td id="res-npshr" class="num">--</td>
+              <td>Caída de 3 % en altura según curva de ensayo (escalada aprox. con (N/N<sub>0</sub>)<sup>2</sup>)</td>
+            </tr>
+            <tr>
+              <td>Margen absoluto (ΔNPSH = NPSH<sub>a</sub> − NPSH<sub>r</sub>)</td>
+              <td id="res-delta-npsh-tab" class="num">--</td>
+              <td>Seguro: ≥ 1.00 m · Marginal: 0.30 a 1.00 m · Peligro: &lt; 0.30 m</td>
+            </tr>
+            <tr>
+              <td>Relación de margen (NPSH<sub>a</sub> / NPSH<sub>r</sub>)</td>
+              <td id="res-npsh-ratio" class="num">--</td>
+              <td>Seguro: ≥ 1.20 · Marginal: 1.05 a 1.20 · Peligro: &lt; 1.05</td>
+            </tr>
+            <tr class="total-row">
+              <td>Evaluación resultante</td>
+              <td id="npsh-audit-status" class="num">--</td>
+              <td id="npsh-audit-note">Verifique también el servicio particular según ANSI/HI 9.6.1.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 style="margin: 0 0 8px; font-size: 0.98rem;">Desglose término a término de NPSH<sub>a</sub> en el punto operativo</h3>
+        <table class="data-table" style="margin-bottom: 16px;">
+          <thead>
+            <tr>
+              <th>Término físico</th>
+              <th>Expresión</th>
+              <th class="num">Aporte (m)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Carga por presión superficial en depósito de aspiración</td>
+              <td class="mono">+ P<sub>suct,abs</sub> / (ρ · g)</td>
+              <td id="npsh-term-pabs" class="num">--</td>
+            </tr>
+            <tr>
+              <td>Descuento por presión de vapor del líquido a T</td>
+              <td class="mono">− P<sub>v</sub>(T) / (ρ · g)</td>
+              <td id="npsh-term-pv" class="num">--</td>
+            </tr>
+            <tr>
+              <td>Altura geométrica sobre el eje de la bomba</td>
+              <td class="mono">+ (Z<sub>s</sub> − Z<sub>p</sub>)</td>
+              <td id="npsh-term-z" class="num">--</td>
+            </tr>
+            <tr>
+              <td>Pérdida continua por fricción en tubería de succión</td>
+              <td class="mono">− h<sub>f,tramo</sub>(Q<sub>op</sub>)</td>
+              <td id="npsh-term-hf-pipe" class="num">--</td>
+            </tr>
+            <tr>
+              <td>Pérdidas secundarias en accesorios de succión</td>
+              <td class="mono">− h<sub>f,acc</sub>(Q<sub>op</sub>)</td>
+              <td id="npsh-term-hf-minor" class="num">--</td>
+            </tr>
+            <tr class="total-row">
+              <td>Total NPSH<sub>a</sub> disponible</td>
+              <td class="mono">max(0, Σ aportes)</td>
+              <td id="npsh-term-total" class="num">--</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="eq-block">
+          NPSH<sub>a</sub> = (P<sub>suct,abs</sub> − P<sub>v</sub>(T)) / (ρ · g) + (Z<sub>s</sub> − Z<sub>p</sub>) − h<sub>f,succión</sub>(Q)
+        </div>
+        <p class="theory-note">Nota: Los umbrales mostrados (1.0 m y relación 1.20) constituyen un criterio general orientativo. Para hidrocarburos, agua de alimentación de calderas, servicios de alta energía de succión o bombas de velocidad específica elevada, consulte las tablas de margen específico de ANSI/HI 9.6.1.</p>
+      </section>
+
+      <!-- SECCIÓN 4: MODELO MATEMÁTICO -->
+      <section id="tab-theory" class="tab-content hidden">
+        <div class="section-header">
+          <h2>4. Modelo matemático y supuestos implementados</h2>
+          <span class="section-meta">Referencia exacta de las ecuaciones ejecutadas en js/pump-engine.js</span>
+        </div>
+
+        <article class="theory-doc">
+          <h3>4.1. Interpolación PCHIP de curvas de catálogo</h3>
+          <p>Las curvas discretas <i>H</i>(<i>Q</i>), <i>η</i>(<i>Q</i>) y NPSH<sub>r</sub>(<i>Q</i>) se interpolan mediante polinomios cúbicos de Hermite a trozos que preservan la monotonía (algoritmo de Fritsch–Carlson, PCHIP). A diferencia de polinomios de alto grado o splines cúbicos no restringidos, PCHIP evita oscilaciones artificiales entre los puntos medidos.</p>
+          <p class="theory-note">Si el punto de operación cae fuera del caudal máximo cargado en la tabla de catálogo, el motor aplica extrapolación lineal en el extremo y emite una advertencia explícita en la hoja de cálculo.</p>
+
+          <h3>4.2. Curva resistente del sistema (Darcy–Weisbach)</h3>
+          <p>La altura requerida por la instalación suma la altura estática total (desnivel geométrico más diferencia de presiones absolutas entre descarga y aspiración) y las pérdidas de carga continuas y localizadas en ambas líneas:</p>
+          <div class="eq-block">
+            H<sub>sistema</sub>(Q) = (Z<sub>d</sub> − Z<sub>s</sub>) + (P<sub>d,abs</sub> − P<sub>s,abs</sub>) / (ρ · g) + h<sub>f,succión</sub>(Q) + h<sub>f,impulsión</sub>(Q)<br>
+            h<sub>f</sub> = [ f · (L / D) + ΣK ] · (v<sup>2</sup> / 2g), &nbsp;&nbsp; con v = 4 · Q / (π · D<sup>2</sup>)
+          </div>
+          <p>El factor de fricción de Darcy <i>f</i> se evalúa como <i>f</i> = 64 / Re en régimen laminar (Re &lt; 2300) y mediante la aproximación explícita de Swamee–Jain de Colebrook–White en régimen turbulento:</p>
+          <div class="eq-block">
+            f = 0.25 / [ log<sub>10</sub>( (ε / (3.7 · D)) + (5.74 / Re<sup>0.9</sup>) ) ]<sup>2</sup>
+          </div>
+
+          <h3>4.3. Resolución del punto de operación</h3>
+          <p>El punto operativo surge de resolver numéricamente por bisección (tolerancia Δ<i>Q</i> &lt; 10<sup>−4</sup> m<sup>3</sup>/h) la ecuación de equilibrio hidráulico:</p>
+          <div class="eq-block">
+            H<sub>bomba</sub>(Q<sub>op</sub>) − H<sub>sistema</sub>(Q<sub>op</sub>) = 0
+          </div>
+          <p>Si a caudal nulo la altura de cierre (<i>shutoff head</i>) resulta menor que la altura estática del sistema, el algoritmo informa ausencia de caudal sin forzar una intersección ficticia.</p>
+
+          <h3>4.4. Leyes de afinidad (VFD y recorte de impulsor)</h3>
+          <p>Al modificar la velocidad de giro de <i>N</i><sub>1</sub> a <i>N</i><sub>2</sub> o el diámetro de impulsor de <i>D</i><sub>1</sub> a <i>D</i><sub>2</sub>, los puntos homólogos se escalan según:</p>
+          <div class="eq-block">
+            Q<sub>2</sub> = Q<sub>1</sub> · (N<sub>2</sub> / N<sub>1</sub>) · (D<sub>2</sub> / D<sub>1</sub>)<br>
+            H<sub>2</sub> = H<sub>1</sub> · (N<sub>2</sub> / N<sub>1</sub>)<sup>2</sup> · (D<sub>2</sub> / D<sub>1</sub>)<sup>2</sup><br>
+            P<sub>2</sub> = P<sub>1</sub> · (N<sub>2</sub> / N<sub>1</sub>)<sup>3</sup> · (D<sub>2</sub> / D<sub>1</sub>)<sup>3</sup><br>
+            NPSH<sub>r,2</sub> ≈ NPSH<sub>r,1</sub> · (N<sub>2</sub> / N<sub>1</sub>)<sup>2</sup>
+          </div>
+          <p class="theory-note">Supuesto: se considera eficiencia constante en puntos homólogos. En recortes de impulsor superiores al 10–15 % o velocidades muy bajas, las pérdidas mecánicas y de disco desvían el comportamiento real; en esos casos deben emplearse curvas ensayadas por el fabricante.</p>
+
+          <h3>4.5. Propiedades termofísicas del agua</h3>
+          <p>Entre 0 °C y 130 °C el motor calcula densidad mediante correlación estándar para agua líquida, viscosidad dinámica por Vogel–Fulcher–Tammann y presión de vapor mediante la ecuación de Antoine. En esta interfaz web el fluido es agua limpia; para fluidos viscosos (ANSI/HI 9.6.7) utilice el paquete Python del repositorio.</p>
+
+          <h3>4.6. Potencia y consumo energético anual</h3>
+          <div class="eq-block">
+            P<sub>hidráulica</sub> = (ρ · g · Q · H) / 1000 &nbsp;[kW] &nbsp;(con Q en m<sup>3</sup>/s)<br>
+            P<sub>eje</sub> = P<sub>hidráulica</sub> / η<sub>bomba</sub>, &nbsp;&nbsp; P<sub>eléctrica</sub> = P<sub>eje</sub> / η<sub>motor</sub><br>
+            OPEX<sub>anual</sub> = P<sub>eléctrica</sub> · horas/año · tarifa
+          </div>
+        </article>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Pie de página con dedicación CC0 1.0 Universal -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>pump-system-analyzer</strong> — Ejecución 100 % local en el navegador, sin dependencias externas de red.
       </div>
-    </section>
-
-    <!-- TAB 3: AUDITORÍA NPSH DETALLADA -->
-    <section id="tab-npsh-audit" class="tab-content hidden space-y-4">
-      <div class="card-panel p-5 space-y-6">
-        <div class="border-b border-slate-800 pb-3">
-          <h2 class="text-base font-bold text-white flex items-center gap-2">
-            <i class="fa-solid fa-shield-halved text-rose-400"></i> Auditoría Forense de Cavitación & Succión
-          </h2>
-          <p class="text-xs text-slate-400 mt-1">Comparación rigurosa de márgenes NPSH bajo normas HI 9.6.1 y API 610 para prevenir cavitación, erosión del impulsor y vibración excesiva.</p>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div class="card-panel p-4 bg-slate-900 border border-slate-800 text-center">
-            <span class="text-xs text-slate-400 block uppercase">NPSH Disponible (NPSHa)</span>
-            <div id="res-npsha" class="text-2xl font-mono font-bold text-sky-400 mt-2">--</div>
-            <p class="text-[10px] text-slate-500 mt-1">Presión absoluta neta en la brida de aspiración</p>
-          </div>
-          <div class="card-panel p-4 bg-slate-900 border border-slate-800 text-center">
-            <span class="text-xs text-slate-400 block uppercase">NPSH Requerido (NPSHr)</span>
-            <div id="res-npshr" class="text-2xl font-mono font-bold text-rose-400 mt-2">--</div>
-            <p class="text-[10px] text-slate-500 mt-1">Límite de caída de 3% en altura según catálogo</p>
-          </div>
-          <div class="card-panel p-4 bg-slate-900 border border-slate-800 text-center">
-            <span class="text-xs text-slate-400 block uppercase">Margen Absoluto (ΔNPSH)</span>
-            <div id="res-delta-npsh-tab" class="text-2xl font-mono font-bold text-amber-400 mt-2">--</div>
-            <p class="text-[10px] text-slate-500 mt-1">Diferencia: NPSHa - NPSHr (Recomendado ≥ 1.0 m)</p>
-          </div>
-          <div class="card-panel p-4 bg-slate-900 border border-slate-800 text-center">
-            <span class="text-xs text-slate-400 block uppercase">Ratio de Margen</span>
-            <div id="res-npsh-ratio" class="text-2xl font-mono font-bold text-emerald-400 mt-2">--</div>
-            <p class="text-[10px] text-slate-500 mt-1">Cociente: NPSHa / NPSHr (Recomendado ≥ 1.20)</p>
-          </div>
-        </div>
-
-        <div class="bg-slate-900 p-4 rounded-lg border border-slate-800 space-y-3">
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <i class="fa-solid fa-circle-info text-sky-400"></i> Fórmulas de Desglose de Aspiración
-          </h3>
-          <div class="text-xs font-mono text-slate-300 space-y-2 bg-slate-950 p-3 rounded border border-slate-800">
-            <div>NPSHa = [ (P_suct_abs - P_vapor) / (ρ · g) ] + (Z_nivel - Z_bomba) - h_f_succión</div>
-            <div class="text-slate-500 text-[11px] font-sans">Donde P_suct_abs es la presión absoluta sobre la superficie del líquido, P_vapor la presión de vapor a la temperatura de proceso, y h_f_succión las pérdidas continuas y secundarias combinadas.</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: TRATADO & FUNDAMENTOS TEÓRICOS -->
-    <section id="tab-theory" class="tab-content hidden space-y-4">
-      <div class="card-panel p-6 space-y-6">
-        <div class="border-b border-slate-800 pb-3">
-          <h2 class="text-lg font-bold text-white flex items-center gap-2">
-            <i class="fa-solid fa-graduation-cap text-sky-400"></i> Tratado de Turbomáquinas Hidráulicas & Redes de Tuberías
-          </h2>
-          <p class="text-xs text-slate-400 mt-1">Ecuaciones fundamentales de conservación de energía, interpolación monótona PCHIP y leyes de similitud dinámica.</p>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-slate-300 leading-relaxed">
-          <div class="space-y-3 bg-slate-900/60 p-4 rounded border border-slate-800">
-            <h3 class="text-sm font-bold text-sky-400 flex items-center gap-1.5">
-              <i class="fa-solid fa-calculator"></i> Ecuación de Pérdida de Carga de Darcy-Weisbach
-            </h3>
-            <p>La altura manométrica disipada por fricción en una conducción recta de sección circular responde a la formulación empírica exacta:</p>
-            <div class="p-2 bg-slate-950 rounded font-mono text-slate-200">
-              h_f = f · (L / D) · (v² / 2g)
-            </div>
-            <p>Para flujo turbulento, el factor de fricción $f$ se calcula resolviendo la ecuación implícita de Colebrook-White mediante la aproximación explícita de Swamee-Jain:</p>
-            <div class="p-2 bg-slate-950 rounded font-mono text-slate-200">
-              f = 0.25 / [ log10( (ε / 3.7D) + (5.74 / Re^0.9) ) ]²
-            </div>
-          </div>
-
-          <div class="space-y-3 bg-slate-900/60 p-4 rounded border border-slate-800">
-            <h3 class="text-sm font-bold text-amber-400 flex items-center gap-1.5">
-              <i class="fa-solid fa-sync"></i> Leyes de Afinidad para Variadores de Frecuencia (VFD)
-            </h3>
-            <p>Al variar la velocidad angular de giro de $N_1$ a $N_2$ o el diámetro del impulsor de $D_1$ a $D_2$, los puntos homólogos escalan según:</p>
-            <div class="p-2 bg-slate-950 rounded font-mono text-slate-200 space-y-1">
-              <div>Q₂ = Q₁ · (N₂ / N₁) · (D₂ / D₁)</div>
-              <div>H₂ = H₁ · (N₂ / N₁)² · (D₂ / D₁)²</div>
-              <div>P₂ = P₁ · (N₂ / N₁)³ · (D₂ / D₁)³</div>
-            </div>
-            <p class="text-slate-400 text-[11px]">Nota: La potencia al cubo implica que una reducción del 20% en velocidad (a 80% RPM) reduce el consumo de potencia a casi la mitad (~51.2%), evidenciando la ineficiencia de estrangular válvulas de control en comparación con control VFD.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- Footer -->
-  <footer class="bg-slate-950 border-t border-slate-800 text-xs text-slate-500 py-4 mt-8">
-    <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center gap-2">
-      <div>pump-system-analyzer v2.0.0 — Parte del portafolio de ingeniería de <a href="https://github.com/lorenhey" class="text-sky-400 hover:underline">lorenhey</a></div>
-      <div class="flex items-center gap-4">
-        <span>ISO 5199 / API 610 / HI 9.6.1</span>
-        <span>Ejecución 100% Offline</span>
+      <div>
+        Obra original dedicada a <strong>Dominio Público — <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0 Universal</a></strong> (<a href="LICENSE">LICENSE</a>). Las dependencias externas del paquete Python conservan sus licencias originales.
       </div>
     </div>
   </footer>
 
-  <!-- Scripts -->
   <script src="js/pump-engine.js"></script>
+  <script src="js/charts.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
