@@ -1,63 +1,135 @@
 # pump-system-analyzer
 
-[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Live-black)](https://lorenhey.github.io/pump-system-analyzer/)
-[![License: CC0-1.0](https://img.shields.io/badge/License-CC0%201.0-lightgrey.svg)](https://creativecommons.org/publicdomain/zero/1.0/)
-
-Herramienta de ingeniería hidráulica para analizar sistemas de bombeo centrífugo a partir de la interacción entre bomba e instalación:
-
-$$H_{\text{bomba}}(Q) = H_{\text{sistema}}(Q)$$
-
-**Aplicación web estática (100 % local, sin dependencias externas):** [https://lorenhey.github.io/pump-system-analyzer/](https://lorenhey.github.io/pump-system-analyzer/)
+[Español](#español) · [English](#english)
 
 ---
 
-## Alcance y componentes
+## Español
 
-El repositorio incluye dos componentes complementarios que comparten el mismo modelo físico:
+Herramienta para el análisis hidráulico de sistemas de bombeo centrífugo.
 
-1. **Aplicación web estática (`index.html`, `css/style.css`, `js/pump-engine.js`, `js/charts.js`, `js/app.js`):**
-   - Hoja de cálculo interactiva ejecutada íntegramente en el navegador sin librerías ni CDNs externos.
-   - Gráficos vectoriales SVG generados localmente para $H(Q)$ vs. $H_{\text{sistema}}(Q)$, rendimiento $\eta(Q)$ y $\text{NPSH}_a(Q)$ vs. $\text{NPSH}_r(Q)$, distinguiendo los puntos originales del catálogo de la curva interpolada PCHIP.
-   - Selector de tema visual **Sistema / Oscuro / Claro** (blanco y negro clásicos, predeterminado según preferencia del sistema operativo) e impresión limpia de ficha técnica.
-   - Edición tabular de puntos de catálogo, variación por VFD, recorte de impulsor, arreglos en paralelo/serie, propiedades termofísicas del agua (0 °C–130 °C), desglose término a término de $\text{NPSH}_a$, detección de región POR/AOR respecto al BEP, advertencia explícita ante extrapolación y exportación a JSON/CSV.
+Calcula el punto de operación a partir de la intersección entre la curva de la bomba y la curva de la instalación, junto con pérdidas de carga, verificación de NPSH, leyes de afinidad, arreglos en serie o paralelo y consumo energético.
 
-2. **Paquete Python (`src/pump_system_analyzer/`):**
-   - Motor de cálculo en Python (`Pump`, `Curve`, `HydraulicSystem`, `Solver`, `NPSHAnalysis`, válvulas de control $K_v/C_v$, corrección por viscosidad, degradación y análisis energético).
-   - Interfaz de línea de comandos (`pump-system`) e interfaz Streamlit opcional (`pip install -e .[gui]`).
+### Requisitos
 
----
+- Python 3.10 o superior
+- Node.js (opcional, para las pruebas del motor en JavaScript)
 
-## Modelo físico implementado
-
-- **Interpolación de curvas:** PCHIP monótona (Fritsch–Carlson) para $H(Q)$, $\eta(Q)$ y $\text{NPSH}_r(Q)$, evitando oscilaciones espurias de polinomios de alto grado.
-- **Pérdidas en cañerías:** ecuación de Darcy–Weisbach con factor de fricción $f = 64/\text{Re}$ en régimen laminar ($\text{Re} < 2300$) y aproximación explícita de Swamee–Jain a Colebrook–White en régimen turbulento, más pérdidas localizadas $\sum K \cdot v^2 / (2g)$.
-- **Punto de operación:** resolución numérica de $H_{\text{bomba}}(Q) - H_{\text{sistema}}(Q) = 0$ (bisección en JS; Brent en Python), informando ausencia de flujo cuando la altura a cierre no supera la altura estática.
-- **Cavitación y NPSH:** cálculo explícito término a término de
-  $$\text{NPSH}_a = \frac{P_{\text{suct,abs}} - P_v(T)}{\rho \cdot g} + (Z_s - Z_p) - h_{f,\text{succión}}(Q)$$
-  con evaluación orientativa de margen absoluto y relación $\text{NPSH}_a / \text{NPSH}_r$ tomando como referencia ANSI/HI 9.6.1 y API 610.
-- **Leyes de afinidad:** escalamiento de caudal, altura, potencia y $\text{NPSH}_r$ para variador de frecuencia (VFD) y recorte de impulsor, con aviso sobre el rango de validez de la aproximación.
-- **Evaluación energética:** potencia hidráulica, potencia al eje, potencia eléctrica absorbida, consumo específico ($\text{kWh/m}^3$) y costo energético anual (OPEX).
-
-Los casos de ejemplo incluidos en la interfaz web utilizan **curvas sintéticas** y no reproducen hojas de datos propietarias de fabricantes.
-
----
-
-## Validación y pruebas
+### Instalación
 
 ```bash
-# Pruebas del motor JavaScript
-node tests/test_engine.js
-
-# Pruebas del paquete Python
-pytest
+pip install -e .
 ```
+
+Con la interfaz local en Streamlit:
+
+```bash
+pip install -e .[gui]
+```
+
+### Uso
+
+Línea de comandos:
+
+```bash
+pump-system demo
+pump-system analyze examples/project.yaml
+pump-system gui
+```
+
+Python:
+
+```python
+from pump_system_analyzer.core.fluid import Water
+from pump_system_analyzer.core.curve import Curve, CurveData
+from pump_system_analyzer.core.pump import Pump
+from pump_system_analyzer.core.system import HydraulicSystem
+from pump_system_analyzer.core.solver import Solver
+
+fluid = Water(20.0)
+pump = Pump(h_curve=Curve(CurveData(x=[0, 50, 100], y=[50, 40, 20])))
+system = HydraulicSystem(static_head=10.0)
+system.k_system = 0.012
+
+op = Solver.solve(pump, system, fluid)
+print(f"Q = {op.q:.2f} m³/h, H = {op.h:.2f} m")
+```
+
+El archivo `index.html` puede abrirse localmente en un navegador sin servidor ni dependencias externas.
+
+### Pruebas
+
+```bash
+pytest
+node tests/test_engine.js
+```
+
+### Licencia
+
+Dominio público bajo [CC0 1.0 Universal](LICENSE). Las dependencias externas declaradas en `pyproject.toml` conservan sus licencias originales.
 
 ---
 
-## Licencia y dominio público (CC0 1.0 Universal)
+## English
 
-- **Obra original del repositorio:** todo el código fuente propio (Python, JavaScript, HTML, CSS y gráficos SVG), pruebas, casos sintéticos y documentación se dedican al **Dominio Público bajo [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)**. El texto legal íntegro figura en [LICENSE](LICENSE).
-- **Activos de terceros en la web estática:** ninguno. La aplicación web no carga scripts, hojas de estilo, fuentes ni íconos externos.
-- **Dependencias externas del paquete Python:** las bibliotecas declaradas en [pyproject.toml](pyproject.toml) (`numpy`, `scipy`, `pandas`, `plotly`, `pyyaml`, `pydantic`, `typer`, `rich`, `pint`, `Jinja2`, `streamlit`, herramientas de desarrollo y `hatchling`) se instalan externamente mediante gestores de paquetes y **conservan sus licencias originales**.
+Hydraulic analysis tool for centrifugal pump systems.
 
-Autor: **Lorenzo Perez** ([@lorenhey](https://github.com/lorenhey)).
+Computes the operating point from the intersection of the pump curve and the system curve, together with friction head losses, NPSH verification, affinity laws, series or parallel arrangements, and energy consumption.
+
+### Requirements
+
+- Python 3.10 or higher
+- Node.js (optional, for the JavaScript engine tests)
+
+### Installation
+
+```bash
+pip install -e .
+```
+
+With the local Streamlit interface:
+
+```bash
+pip install -e .[gui]
+```
+
+### Usage
+
+Command line:
+
+```bash
+pump-system demo
+pump-system analyze examples/project.yaml
+pump-system gui
+```
+
+Python:
+
+```python
+from pump_system_analyzer.core.fluid import Water
+from pump_system_analyzer.core.curve import Curve, CurveData
+from pump_system_analyzer.core.pump import Pump
+from pump_system_analyzer.core.system import HydraulicSystem
+from pump_system_analyzer.core.solver import Solver
+
+fluid = Water(20.0)
+pump = Pump(h_curve=Curve(CurveData(x=[0, 50, 100], y=[50, 40, 20])))
+system = HydraulicSystem(static_head=10.0)
+system.k_system = 0.012
+
+op = Solver.solve(pump, system, fluid)
+print(f"Q = {op.q:.2f} m³/h, H = {op.h:.2f} m")
+```
+
+The `index.html` file can be opened locally in a browser with no server or external dependencies.
+
+### Tests
+
+```bash
+pytest
+node tests/test_engine.js
+```
+
+### License
+
+Public domain under [CC0 1.0 Universal](LICENSE). External dependencies declared in `pyproject.toml` retain their original licenses.

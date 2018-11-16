@@ -69,6 +69,7 @@ function renderMainCurveSvg(svg, readoutEl, state) {
 
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
+  const isEn = state.lang === 'en';
   const {
     qMax,
     qCatalogMax,
@@ -203,7 +204,7 @@ function renderMainCurveSvg(svg, readoutEl, state) {
     fill: 'var(--text)',
     'font-size': 12.5,
     'font-weight': 700
-  }, 'Caudal Q (m³/h)'));
+  }, isEn ? 'Flow rate Q (m³/h)' : 'Caudal Q (m³/h)'));
 
   svg.appendChild(svgEl('text', {
     x: 16,
@@ -213,7 +214,7 @@ function renderMainCurveSvg(svg, readoutEl, state) {
     'font-size': 12.5,
     'font-weight': 700,
     transform: `rotate(-90 16 ${pad.top + plotH / 2})`
-  }, 'Altura manométrica H (m)'));
+  }, isEn ? 'Total head H (m)' : 'Altura manométrica H (m)'));
 
   svg.appendChild(svgEl('text', {
     x: W - 14,
@@ -223,7 +224,7 @@ function renderMainCurveSvg(svg, readoutEl, state) {
     'font-size': 12.5,
     'font-weight': 700,
     transform: `rotate(90 ${W - 14} ${pad.top + plotH / 2})`
-  }, 'Rendimiento η (%)'));
+  }, isEn ? 'Efficiency η (%)' : 'Rendimiento η (%)'));
 
   // Grupo recortado al área de trazado
   const plotGroup = svgEl('g', { 'clip-path': `url(#${clipId})` });
@@ -355,8 +356,10 @@ function renderMainCurveSvg(svg, readoutEl, state) {
   svg.appendChild(hoverLine);
 
   const defaultReadout = opPoint
-    ? `Punto operativo: Q = ${opPoint.q.toFixed(1)} m³/h · H = ${opPoint.h.toFixed(1)} m · η = ${opPoint.eff.toFixed(1)} % (mueva el cursor sobre el gráfico para inspeccionar otros caudales)`
-    : 'Sin intersección operativa dentro del rango evaluado.';
+    ? (isEn
+      ? `Operating point: Q = ${opPoint.q.toFixed(1)} m³/h · H = ${opPoint.h.toFixed(1)} m · η = ${opPoint.eff.toFixed(1)} % (hover over chart to inspect other flow rates)`
+      : `Punto operativo: Q = ${opPoint.q.toFixed(1)} m³/h · H = ${opPoint.h.toFixed(1)} m · η = ${opPoint.eff.toFixed(1)} % (mueva el cursor sobre el gráfico para inspeccionar otros caudales)`)
+    : (isEn ? 'No operating intersection within the evaluated range.' : 'Sin intersección operativa dentro del rango evaluado.');
 
   if (readoutEl) readoutEl.textContent = defaultReadout;
 
@@ -378,9 +381,10 @@ function renderMainCurveSvg(svg, readoutEl, state) {
 
     if (readoutEl && typeof state.evalAtQ === 'function') {
       const vals = state.evalAtQ(qVal);
-      const extrapNote = qVal > qCatalogMax ? ' [extrapolado]' : '';
-      readoutEl.textContent =
-        `Q = ${qVal.toFixed(1)} m³/h · H_bomba = ${vals.hPump.toFixed(2)} m · H_sistema = ${vals.hSys.toFixed(2)} m · η = ${vals.eff.toFixed(1)} %${extrapNote}`;
+      const extrapNote = qVal > qCatalogMax ? (isEn ? ' [extrapolated]' : ' [extrapolado]') : '';
+      readoutEl.textContent = isEn
+        ? `Q = ${qVal.toFixed(1)} m³/h · H_pump = ${vals.hPump.toFixed(2)} m · H_sys = ${vals.hSys.toFixed(2)} m · η = ${vals.eff.toFixed(1)} %${extrapNote}`
+        : `Q = ${qVal.toFixed(1)} m³/h · H_bomba = ${vals.hPump.toFixed(2)} m · H_sistema = ${vals.hSys.toFixed(2)} m · η = ${vals.eff.toFixed(1)} %${extrapNote}`;
     }
   });
 
@@ -407,6 +411,7 @@ function renderNpshCurveSvg(svg, readoutEl, state) {
 
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
+  const isEn = state.lang === 'en';
   const { qMax, npshaCurve, npshrCurve, rawNpshrNodes, opPoint } = state;
 
   const xAxis = buildTicks(0, Math.max(10, qMax), 7);
@@ -473,7 +478,7 @@ function renderNpshCurveSvg(svg, readoutEl, state) {
   svg.appendChild(svgEl('text', {
     x: pad.left + plotW / 2, y: H - 8,
     'text-anchor': 'middle', fill: 'var(--text)', 'font-size': 12.5, 'font-weight': 700
-  }, 'Caudal Q (m³/h)'));
+  }, isEn ? 'Flow rate Q (m³/h)' : 'Caudal Q (m³/h)'));
 
   svg.appendChild(svgEl('text', {
     x: 16, y: pad.top + plotH / 2,
@@ -574,8 +579,10 @@ function renderNpshCurveSvg(svg, readoutEl, state) {
   svg.appendChild(hoverLine);
 
   const defaultReadout = opPoint
-    ? `En Q_op = ${opPoint.q.toFixed(1)} m³/h: NPSHa = ${opPoint.npsha.toFixed(2)} m · NPSHr = ${opPoint.npshr.toFixed(2)} m · Margen = ${(opPoint.npsha - opPoint.npshr).toFixed(2)} m`
-    : 'Sin punto de operación definido.';
+    ? (isEn
+      ? `At Q_op = ${opPoint.q.toFixed(1)} m³/h: NPSHa = ${opPoint.npsha.toFixed(2)} m · NPSHr = ${opPoint.npshr.toFixed(2)} m · Margin = ${(opPoint.npsha - opPoint.npshr).toFixed(2)} m`
+      : `En Q_op = ${opPoint.q.toFixed(1)} m³/h: NPSHa = ${opPoint.npsha.toFixed(2)} m · NPSHr = ${opPoint.npshr.toFixed(2)} m · Margen = ${(opPoint.npsha - opPoint.npshr).toFixed(2)} m`)
+    : (isEn ? 'No operating point defined.' : 'Sin punto de operación definido.');
 
   if (readoutEl) readoutEl.textContent = defaultReadout;
 

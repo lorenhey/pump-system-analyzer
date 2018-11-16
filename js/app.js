@@ -125,17 +125,106 @@ const PRESETS = {
   }
 };
 
+const PRESET_TITLES = {
+  cooling_water: {
+    es: "Agua de proceso (25 °C)",
+    en: "Process water (25 °C)"
+  },
+  hot_water_cavitation: {
+    es: "Aspiración negativa (65 °C)",
+    en: "Suction lift (65 °C)"
+  },
+  high_pressure_boiler: {
+    es: "Caldera alta presión (85 °C)",
+    en: "High-pressure boiler (85 °C)"
+  }
+};
+
+let currentLang = 'es';
 let currentConfig = JSON.parse(JSON.stringify(PRESETS.cooling_water));
 let lastAnalysis = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   initThemeControl();
+  initLangControl();
   initTabs();
   initPresetSelector();
   populateInputsFromConfig();
   attachEventListeners();
   recalculateAll();
 });
+
+/* ---------------- Idioma: ES / EN (Español por defecto) ---------------- */
+function isEn() {
+  return currentLang === 'en';
+}
+
+function applyLanguage(lang, persist) {
+  currentLang = lang === 'en' ? 'en' : 'es';
+  document.documentElement.lang = currentLang;
+
+  const dict = (typeof PSA_I18N !== 'undefined' && PSA_I18N[currentLang]) ? PSA_I18N[currentLang] : null;
+  if (dict) {
+    if (dict.doc_title) document.title = dict.doc_title;
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const k = el.getAttribute('data-i18n');
+      if (dict[k] !== undefined) el.textContent = dict[k];
+    });
+    document.querySelectorAll('[data-i18n-html]').forEach(el => {
+      const k = el.getAttribute('data-i18n-html');
+      if (dict[k] !== undefined) el.innerHTML = dict[k];
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+      const k = el.getAttribute('data-i18n-aria');
+      if (dict[k] !== undefined) el.setAttribute('aria-label', dict[k]);
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      const k = el.getAttribute('data-i18n-title');
+      if (dict[k] !== undefined) el.setAttribute('title', dict[k]);
+    });
+  }
+
+  document.querySelectorAll('[data-lang-choice]').forEach(btn => {
+    btn.setAttribute('aria-pressed', btn.getAttribute('data-lang-choice') === currentLang ? 'true' : 'false');
+  });
+
+  const sel = document.getElementById('preset-selector');
+  if (sel && sel.options.length > 0) {
+    Array.from(sel.options).forEach(opt => {
+      if (PRESET_TITLES[opt.value]) {
+        opt.textContent = PRESET_TITLES[opt.value][currentLang] || opt.textContent;
+      }
+    });
+  }
+
+  if (persist) {
+    try {
+      localStorage.setItem('psa-lang', currentLang);
+    } catch (e) {}
+  }
+
+  renderPointsTable();
+  recalculateAll();
+}
+
+function initLangControl() {
+  let saved = 'es';
+  try {
+    const stored = localStorage.getItem('psa-lang');
+    if (stored === 'en' || stored === 'es') saved = stored;
+  } catch (e) {}
+  currentLang = saved;
+
+  document.querySelectorAll('[data-lang-choice]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      applyLanguage(btn.getAttribute('data-lang-choice'), true);
+    });
+  });
+
+  if (currentLang !== 'es') {
+    applyLanguage(currentLang, false);
+  }
+}
 
 /* ---------------- Tema: Sistema / Oscuro / Claro ---------------- */
 function initThemeControl() {
@@ -211,7 +300,7 @@ function initPresetSelector() {
   const sel = document.getElementById('preset-selector');
   if (!sel) return;
   sel.innerHTML = Object.keys(PRESETS)
-    .map(key => `<option value="${key}">${PRESETS[key].name}</option>`)
+    .map(key => `<option value="${key}">${(PRESET_TITLES[key] && PRESET_TITLES[key][currentLang]) || PRESETS[key].name}</option>`)
     .join('');
 
   sel.addEventListener('change', (e) => {
@@ -274,7 +363,7 @@ function renderPointsTable() {
       <td class="num"><input type="number" step="0.5" min="0" max="100" value="${pt.eff}" class="table-pt-input" data-idx="${idx}" data-field="eff" aria-label="Rendimiento fila ${idx + 1}"></td>
       <td class="num"><input type="number" step="0.1" min="0" value="${pt.power}" class="table-pt-input" data-idx="${idx}" data-field="power" aria-label="Potencia fila ${idx + 1}"></td>
       <td class="num"><input type="number" step="0.1" min="0" value="${pt.npsh}" class="table-pt-input" data-idx="${idx}" data-field="npsh" aria-label="NPSHr fila ${idx + 1}"></td>
-      <td><button type="button" class="btn-link-danger delete-pt-btn" data-idx="${idx}">Eliminar</button></td>
+      <td><button type="button" class="btn-link-danger delete-pt-btn" data-idx="${idx}">${isEn() ? 'Delete' : 'Eliminar'}</button></td>
     `;
     tbody.appendChild(tr);
   });
@@ -299,7 +388,7 @@ function renderPointsTable() {
         renderPointsTable();
         recalculateAll();
       } else {
-        setSolverNotice('Se requieren al menos 2 puntos para definir la curva de la bomba.');
+        setSolverNotice(isEn() ? 'At least 2 points are required to define the pump curve.' : 'Se requieren al menos 2 puntos para definir la curva de la bomba.');
       }
     });
   });
@@ -417,11 +506,11 @@ function recalculateAll() {
   setText('fluid-vapor-val', `${(fluid.vaporPressure / 1000).toFixed(2)} kPa`);
   setText('fluid-visc-val', `${(fluid.viscosity * 1000).toFixed(2)} mPa·s`);
 
-  const stagingLabels = { single: '1 bomba', parallel: '2 en paralelo', series: '2 en serie' };
+  const stagingLabels = isEn() ? { single: '1 pump', parallel: '2 in parallel', series: '2 in series' } : { single: '1 bomba', parallel: '2 en paralelo', series: '2 en serie' };
   const effRpm = Math.round(currentConfig.speedRpm * currentConfig.speedRatio);
   setText(
     'active-pump-summary',
-    `${currentConfig.pumpName} · ${effRpm} RPM · ${stagingLabels[currentConfig.staging] || '1 bomba'}`
+    `${currentConfig.pumpName} · ${effRpm} RPM · ${stagingLabels[currentConfig.staging] || stagingLabels.single}`
   );
 
   const ptsQ = currentConfig.points.map(p => p.q);
@@ -449,7 +538,7 @@ function recalculateAll() {
     effInterp = new PchipInterpolator(effectiveQ, scaled.eff);
     npshInterp = new PchipInterpolator(effectiveQ, scaled.npshr);
   } catch (err) {
-    setSolverNotice(`<strong>ERROR EN CURVA DE CATÁLOGO:</strong> ${err.message} Verifique en la sección «Curva de catálogo» que no existan caudales repetidos.`);
+    setSolverNotice(isEn() ? `<strong>CATALOG CURVE ERROR:</strong> ${err.message} Check the «Catalog curve» tab for duplicate flow values.` : `<strong>ERROR EN CURVA DE CATÁLOGO:</strong> ${err.message} Verifique en la sección «Curva de catálogo» que no existan caudales repetidos.`);
     clearOutputsOnError(err.message);
     return;
   }
@@ -503,23 +592,23 @@ function clearOutputsOnError(reason) {
     'npsh-term-z', 'npsh-term-hf-pipe', 'npsh-term-hf-minor', 'npsh-term-total'
   ];
   dashIds.forEach(id => setText(id, '--'));
-  setText('res-bep-region', 'Relación BEP: --');
-  setText('op-h-split', 'Estática / fricción: --');
-  setText('res-bep-point', 'BEP curva: --');
-  setText('op-electrical-sub', 'Eléctrica: --');
+  setText('res-bep-region', isEn() ? 'BEP ratio: --' : 'Relación BEP: --');
+  setText('op-h-split', isEn() ? 'Static / friction: --' : 'Estática / fricción: --');
+  setText('res-bep-point', isEn() ? 'Curve BEP: --' : 'BEP curva: --');
+  setText('op-electrical-sub', isEn() ? 'Electrical: --' : 'Eléctrica: --');
   setText('op-npsh-pair', 'NPSHa / NPSHr: --');
-  setText('op-npsh-ratio-sub', 'Relación: --');
-  setText('op-hydraulic-sub', 'Potencia hidráulica: --');
-  setText('npsh-audit-status', 'SIN OPERACIÓN');
+  setText('op-npsh-ratio-sub', isEn() ? 'Ratio: --' : 'Relación: --');
+  setText('op-hydraulic-sub', isEn() ? 'Hydraulic power: --' : 'Potencia hidráulica: --');
+  setText('npsh-audit-status', isEn() ? 'NO OPERATION' : 'SIN OPERACIÓN');
 
   const badge = document.getElementById('npsh-status-badge');
   if (badge) {
     badge.className = 'status-tag status-danger';
-    badge.textContent = 'SIN FLUJO';
+    badge.textContent = isEn() ? 'NO FLOW' : 'SIN FLUJO';
   }
   const diagEl = document.getElementById('diag-msg');
   if (diagEl) {
-    diagEl.innerHTML = `<li><strong>[SIN FLUJO]</strong> ${reason}</li>`;
+    diagEl.innerHTML = `<li><strong>[${isEn() ? 'NO FLOW' : 'SIN FLUJO'}]</strong> ${reason}</li>`;
   }
   lastAnalysis = { solved: false, reason };
 }
@@ -531,12 +620,13 @@ function updateResultsDOM(
   if (bep) {
     setText('res-bep-point', `BEP: ${bep.q_bep.toFixed(1)} m³/h (${bep.eff_bep.toFixed(1)} %)`);
   } else {
-    setText('res-bep-point', 'BEP curva: N/D');
+    setText('res-bep-point', isEn() ? 'Curve BEP: N/A' : 'BEP curva: N/D');
   }
 
   if (!solverRes.solved) {
-    setSolverNotice(`<strong>SIN INTERSECCIÓN:</strong> ${solverRes.reason}`);
-    clearOutputsOnError(solverRes.reason);
+    const noIntReason = isEn() ? (solverRes.q === 0 ? 'Pump shutoff head at zero flow is lower than the system static head. No flow.' : 'No operating intersection found within the admissible flow range.') : solverRes.reason;
+    setSolverNotice(`<strong>${isEn() ? 'NO INTERSECTION:' : 'SIN INTERSECCIÓN:'}</strong> ${noIntReason}`);
+    clearOutputsOnError(noIntReason);
     setText('res-h-static', `${staticHead.toFixed(2)} m`);
     return null;
   }
@@ -550,7 +640,7 @@ function updateResultsDOM(
   if (extrapolated) {
     const pctOver = ((q - qCatalogMax) / qCatalogMax) * 100;
     setSolverNotice(
-      `<strong>ADVERTENCIA DE EXTRAPOLACIÓN:</strong> El caudal calculado (${q.toFixed(1)} m³/h) supera en ${pctOver.toFixed(1)} % el máximo caudal de la curva de catálogo (${qCatalogMax.toFixed(1)} m³/h). Verifique los datos reales del fabricante antes de utilizar este punto.`
+      isEn() ? `<strong>EXTRAPOLATION WARNING:</strong> Calculated flow (${q.toFixed(1)} m³/h) exceeds the maximum catalog curve flow (${qCatalogMax.toFixed(1)} m³/h) by ${pctOver.toFixed(1)}%. Verify manufacturer data before using this operating point.` : `<strong>ADVERTENCIA DE EXTRAPOLACIÓN:</strong> El caudal calculado (${q.toFixed(1)} m³/h) supera en ${pctOver.toFixed(1)} % el máximo caudal de la curva de catálogo (${qCatalogMax.toFixed(1)} m³/h). Verifique los datos reales del fabricante antes de utilizar este punto.`
     );
   } else {
     setSolverNotice('');
@@ -586,7 +676,7 @@ function updateResultsDOM(
     bepPct = (q / bep.q_bep) * 100;
     if (bepPct >= 70 && bepPct <= 120) regionLabel = 'POR';
     else if (bepPct >= 50 && bepPct <= 130) regionLabel = 'AOR';
-    else regionLabel = 'Fuera de rango';
+    else regionLabel = isEn() ? 'Out of range' : 'Fuera de rango';
   }
 
   // Resumen superior
@@ -597,10 +687,10 @@ function updateResultsDOM(
   setText('op-hydraulic', `${power.p_hydraulic_kw.toFixed(2)} kW`);
   setText('op-electrical', `${power.p_electrical_kw.toFixed(2)} kW`);
 
-  setText('res-bep-region', bepPct !== null ? `${bepPct.toFixed(0)} % BEP (${regionLabel})` : 'Relación BEP: N/D');
-  setText('op-h-split', `Estática ${staticHead.toFixed(1)} m · Fricción ${hFrictionTotal.toFixed(1)} m`);
-  setText('op-electrical-sub', `Eléctrica: ${power.p_electrical_kw.toFixed(2)} kW`);
-  setText('op-hydraulic-sub', `Hidráulica: ${power.p_hydraulic_kw.toFixed(2)} kW`);
+  setText('res-bep-region', bepPct !== null ? `${bepPct.toFixed(0)} % BEP (${regionLabel})` : (isEn() ? 'BEP ratio: N/A' : 'Relación BEP: N/D'));
+  setText('op-h-split', isEn() ? `Static ${staticHead.toFixed(1)} m · Friction ${hFrictionTotal.toFixed(1)} m` : `Estática ${staticHead.toFixed(1)} m · Fricción ${hFrictionTotal.toFixed(1)} m`);
+  setText('op-electrical-sub', isEn() ? `Electrical: ${power.p_electrical_kw.toFixed(2)} kW` : `Eléctrica: ${power.p_electrical_kw.toFixed(2)} kW`);
+  setText('op-hydraulic-sub', isEn() ? `Hydraulic: ${power.p_hydraulic_kw.toFixed(2)} kW` : `Hidráulica: ${power.p_hydraulic_kw.toFixed(2)} kW`);
 
   setText('res-npsha', `${npsha.toFixed(2)} m`);
   setText('res-npshr', `${npshr.toFixed(2)} m`);
@@ -608,7 +698,7 @@ function updateResultsDOM(
   setText('res-delta-npsh-tab', `${deltaNpsh >= 0 ? '+' : ''}${deltaNpsh.toFixed(2)} m`);
   setText('res-npsh-ratio', Number.isFinite(npshRatio) ? `${npshRatio.toFixed(2)}` : '∞');
   setText('op-npsh-pair', `NPSHa ${npsha.toFixed(2)} m / NPSHr ${npshr.toFixed(2)} m`);
-  setText('op-npsh-ratio-sub', Number.isFinite(npshRatio) ? `Relación NPSHa/NPSHr: ${npshRatio.toFixed(2)}` : 'Relación: ∞');
+  setText('op-npsh-ratio-sub', Number.isFinite(npshRatio) ? (isEn() ? `Ratio NPSHa/NPSHr: ${npshRatio.toFixed(2)}` : `Relación NPSHa/NPSHr: ${npshRatio.toFixed(2)}`) : (isEn() ? 'Ratio: ∞' : 'Relación: ∞'));
 
   // Desglose término a término de NPSHa
   setText('npsh-term-pabs', `+${npshBreak.head_abs_m.toFixed(2)} m`);
@@ -620,16 +710,16 @@ function updateResultsDOM(
 
   // Estado NPSH sobrio
   const badge = document.getElementById('npsh-status-badge');
-  let npshStatusText = 'SEGURO';
+  let npshStatusText = isEn() ? 'SAFE' : 'SEGURO';
   let statusClass = 'status-tag status-ok';
   if (deltaNpsh >= 1.0 && npshRatio >= 1.2) {
-    npshStatusText = 'SEGURO';
+    npshStatusText = isEn() ? 'SAFE' : 'SEGURO';
     statusClass = 'status-tag status-ok';
   } else if (deltaNpsh >= 0.3 && npshRatio >= 1.05) {
     npshStatusText = 'MARGINAL';
     statusClass = 'status-tag status-warn';
   } else {
-    npshStatusText = 'PELIGRO: CAVITACIÓN';
+    npshStatusText = isEn() ? 'DANGER: CAVITATION' : 'PELIGRO: CAVITACIÓN';
     statusClass = 'status-tag status-danger';
   }
   if (badge) {
@@ -639,8 +729,8 @@ function updateResultsDOM(
   setText('npsh-audit-status', npshStatusText);
 
   // Costos y velocidades
-  setText('op-annual-kwh', `${Math.round(lcc.annual_kwh).toLocaleString('es-AR')} kWh/año`);
-  setText('op-annual-cost', `USD ${Math.round(lcc.annual_cost_usd).toLocaleString('es-AR')}/año`);
+  setText('op-annual-kwh', isEn() ? `${Math.round(lcc.annual_kwh).toLocaleString('en-US')} kWh/yr` : `${Math.round(lcc.annual_kwh).toLocaleString('es-AR')} kWh/año`);
+  setText('op-annual-cost', isEn() ? `USD ${Math.round(lcc.annual_cost_usd).toLocaleString('en-US')}/yr` : `USD ${Math.round(lcc.annual_cost_usd).toLocaleString('es-AR')}/año`);
   setText('res-spec-energy', q > 0 ? `${(power.p_electrical_kw / q).toFixed(3)} kWh/m³` : '--');
   setText('v-suct', `${vSuct.toFixed(2)} m/s`);
   setText('v-disch', `${vDisch.toFixed(2)} m/s`);
@@ -650,26 +740,26 @@ function updateResultsDOM(
   // Diagnóstico técnico (texto limpio sin emojis)
   const diagItems = [];
   if (vSuct > 2.0) {
-    diagItems.push(`<li><strong>[AVISO]</strong> Velocidad elevada en aspiración (${vSuct.toFixed(2)} m/s &gt; 2.0 m/s de práctica recomendada). Evalúe aumentar el diámetro de succión para reducir pérdidas y riesgo de cavitación.</li>`);
+    diagItems.push(isEn() ? `<li><strong>[WARNING]</strong> High suction velocity (${vSuct.toFixed(2)} m/s &gt; 2.0 m/s recommended practice). Consider increasing suction pipe diameter to reduce head loss and cavitation risk.</li>` : `<li><strong>[AVISO]</strong> Velocidad elevada en aspiración (${vSuct.toFixed(2)} m/s &gt; 2.0 m/s de práctica recomendada). Evalúe aumentar el diámetro de succión para reducir pérdidas y riesgo de cavitación.</li>`);
   }
   if (vDisch > 3.5) {
-    diagItems.push(`<li><strong>[AVISO]</strong> Velocidad elevada en impulsión (${vDisch.toFixed(2)} m/s &gt; 3.5 m/s). Incrementa pérdidas por fricción y severidad de transitorios hidráulicos.</li>`);
+    diagItems.push(isEn() ? `<li><strong>[WARNING]</strong> High discharge velocity (${vDisch.toFixed(2)} m/s &gt; 3.5 m/s). Increases friction losses and hydraulic transient severity.</li>` : `<li><strong>[AVISO]</strong> Velocidad elevada en impulsión (${vDisch.toFixed(2)} m/s &gt; 3.5 m/s). Incrementa pérdidas por fricción y severidad de transitorios hidráulicos.</li>`);
   }
   if (deltaNpsh < 0.3 || npshRatio < 1.05) {
-    diagItems.push(`<li><strong>[CRÍTICO]</strong> Margen NPSH insuficiente (ΔNPSH = ${deltaNpsh.toFixed(2)} m, relación ${npshRatio.toFixed(2)}). Riesgo directo de cavitación: eleve carga en aspiración, baje temperatura o reduzca pérdidas en succión.</li>`);
+    diagItems.push(isEn() ? `<li><strong>[CRITICAL]</strong> Insufficient NPSH margin (ΔNPSH = ${deltaNpsh.toFixed(2)} m, ratio ${npshRatio.toFixed(2)}). Direct cavitation risk: raise suction head, lower temperature, or reduce suction losses.</li>` : `<li><strong>[CRÍTICO]</strong> Margen NPSH insuficiente (ΔNPSH = ${deltaNpsh.toFixed(2)} m, relación ${npshRatio.toFixed(2)}). Riesgo directo de cavitación: eleve carga en aspiración, baje temperatura o reduzca pérdidas en succión.</li>`);
   } else if (deltaNpsh < 1.0 || npshRatio < 1.2) {
-    diagItems.push(`<li><strong>[AVISO]</strong> Margen NPSH marginal (ΔNPSH = ${deltaNpsh.toFixed(2)} m, relación ${npshRatio.toFixed(2)}). Se recomienda margen ≥ 1.0 m y relación ≥ 1.20 según criterio general.</li>`);
+    diagItems.push(isEn() ? `<li><strong>[WARNING]</strong> Marginal NPSH margin (ΔNPSH = ${deltaNpsh.toFixed(2)} m, ratio ${npshRatio.toFixed(2)}). Recommended margin ≥ 1.0 m and ratio ≥ 1.20 per general criteria.</li>` : `<li><strong>[AVISO]</strong> Margen NPSH marginal (ΔNPSH = ${deltaNpsh.toFixed(2)} m, relación ${npshRatio.toFixed(2)}). Se recomienda margen ≥ 1.0 m y relación ≥ 1.20 según criterio general.</li>`);
   }
   if (bepPct !== null && (bepPct < 70 || bepPct > 120)) {
-    diagItems.push(`<li><strong>[AVISO]</strong> Operación fuera de la región preferida POR 70–120 % del BEP (actual: ${bepPct.toFixed(0)} % BEP, η = ${eff.toFixed(1)} %). Evalúe ajuste de velocidad (VFD) o recorte de impulsor.</li>`);
+    diagItems.push(isEn() ? `<li><strong>[WARNING]</strong> Operating outside the preferred operating region POR 70–120% BEP (current: ${bepPct.toFixed(0)}% BEP, η = ${eff.toFixed(1)}%). Consider VFD speed adjustment or impeller trimming.</li>` : `<li><strong>[AVISO]</strong> Operación fuera de la región preferida POR 70–120 % del BEP (actual: ${bepPct.toFixed(0)} % BEP, η = ${eff.toFixed(1)} %). Evalúe ajuste de velocidad (VFD) o recorte de impulsor.</li>`);
   } else if (eff < 60) {
-    diagItems.push(`<li><strong>[INFO]</strong> Rendimiento hidráulico reducido (${eff.toFixed(1)} %). Verifique adecuación de la bomba a la curva del sistema.</li>`);
+    diagItems.push(isEn() ? `<li><strong>[INFO]</strong> Low hydraulic efficiency (${eff.toFixed(1)}%). Verify pump match to the system curve.</li>` : `<li><strong>[INFO]</strong> Rendimiento hidráulico reducido (${eff.toFixed(1)} %). Verifique adecuación de la bomba a la curva del sistema.</li>`);
   }
   if (currentConfig.diamRatio < 0.85) {
-    diagItems.push(`<li><strong>[INFO]</strong> Recorte de impulsor pronunciado (${Math.round(currentConfig.diamRatio * 100)} %). Las leyes de afinidad por diámetro pierden precisión por debajo de 85–90 %.</li>`);
+    diagItems.push(isEn() ? `<li><strong>[INFO]</strong> Large impeller trim (${Math.round(currentConfig.diamRatio * 100)}%). Diameter affinity laws lose accuracy below 85–90%.</li>` : `<li><strong>[INFO]</strong> Recorte de impulsor pronunciado (${Math.round(currentConfig.diamRatio * 100)} %). Las leyes de afinidad por diámetro pierden precisión por debajo de 85–90 %.</li>`);
   }
   if (diagItems.length === 0) {
-    diagItems.push('<li><strong>[OK]</strong> El punto operativo cumple velocidades habituales de cañería, margen NPSH de referencia y región preferida de rendimiento.</li>');
+    diagItems.push(isEn() ? '<li><strong>[OK]</strong> Operating point meets typical pipe velocities, reference NPSH margin, and preferred operating region.</li>' : '<li><strong>[OK]</strong> El punto operativo cumple velocidades habituales de cañería, margen NPSH de referencia y región preferida de rendimiento.</li>');
   }
 
   const diagEl = document.getElementById('diag-msg');
@@ -760,6 +850,7 @@ function updateCharts(
     document.getElementById('main-curve-svg'),
     document.getElementById('main-chart-readout'),
     {
+      lang: currentLang,
       qMax: qPlotMax,
       qCatalogMax,
       pumpCurve,
@@ -781,6 +872,7 @@ function updateCharts(
     document.getElementById('npsh-curve-svg'),
     document.getElementById('npsh-chart-readout'),
     {
+      lang: currentLang,
       qMax: qPlotMax,
       npshaCurve,
       npshrCurve,
