@@ -1,70 +1,63 @@
-# pump-system-analyzer (v2.0.0)
+# pump-system-analyzer
 
-[![GitHub Pages Deployment](https://img.shields.io/badge/GitHub%20Pages-Live%20v2.0.0-emerald)](https://lorenhey.github.io/pump-system-analyzer/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Standards: API 610 / HI 9.6.1](https://img.shields.io/badge/Standards-API%20610%20%7C%20HI%209.6.1-amber.svg)](https://lorenhey.github.io/pump-system-analyzer/)
+[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Live-black)](https://lorenhey.github.io/pump-system-analyzer/)
+[![License: CC0-1.0](https://img.shields.io/badge/License-CC0%201.0-lightgrey.svg)](https://creativecommons.org/publicdomain/zero/1.0/)
 
-> **Simulador Termo-Hidráulico de Redes de Cañerías, Curvas de Bomba, Punto de Operación & Auditor de Cavitación NPSH.**  
-> Una herramienta de ingeniería de planta para superar la aproximación nominal y calcular con rigor termodinámico e hidrodinámico el comportamiento real de sistemas de bombeo centrífugo.
+Herramienta de ingeniería hidráulica para analizar sistemas de bombeo centrífugo a partir de la interacción entre bomba e instalación:
 
-🔗 **Aplicación Web Interactiva:** [https://lorenhey.github.io/pump-system-analyzer/](https://lorenhey.github.io/pump-system-analyzer/)
+$$H_{\text{bomba}}(Q) = H_{\text{sistema}}(Q)$$
 
----
-
-## ⚙️ Capacidades Principales (v2.0.0)
-
-1. **Curva de Bomba e Interpolación PCHIP Monótona:**
-   * Interpolación Hermítica Cúbica a Trozos (*Piecewise Cubic Hermite Interpolating Polynomial*) para curvas de Altura ($H$-$Q$), Rendimiento ($\eta$-$Q$), Potencia ($P$-$Q$) y $NPSH_r$-$Q$.
-   * Elimina oscilaciones numéricas espurias (fenómeno de Runge) preservando la concavidad física del catálogo del fabricante.
-
-2. **Cálculo de Curva de Sistema & Pérdidas por Fricción:**
-   * Formulación exacta de **Darcy-Weisbach**:
-     $$h_f = f \cdot \frac{L}{D} \cdot \frac{v^2}{2g}$$
-   * Factor de fricción $f$ de **Colebrook-White** resuelto mediante la formulación explícita de **Swamee-Jain** para régimen laminar ($Re < 2300$) y turbulento con rugosidad absoluta ($\varepsilon$).
-   * Pérdidas secundarias en accesorios ($\sum K$) y estrangulamiento en válvulas de control ($C_v / K_v$).
-
-3. **Solver del Punto de Operación:**
-   * Algoritmo numérico de bisección/Brent que encuentra la raíz exacta:
-     $$H_{\text{pump}}(Q) - H_{\text{sys}}(Q) = 0$$
-   * Determinación de $Q_{op}$, $H_{op}$, $\eta_{op}$, Potencia Hidráulica y Potencia al Freno en el eje ($P_{\text{shaft}}$).
-   * Identificación del Punto de Máximo Rendimiento (BEP: *Best Efficiency Point*) y clasificación de la región de trabajo (POR: 80%–110% BEP vs AOR: 70%–120% BEP).
-
-4. **Auditoría Forense de Cavitación & NPSH:**
-   * Cálculo riguroso del NPSH Disponible ($NPSH_a$):
-     $$\text{NPSH}_a = \frac{P_{\text{suct,abs}} - P_v(T)}{\rho \cdot g} + (Z_s - Z_p) - h_{f,\text{suction}}$$
-   * Propiedades del agua dependientes de la temperatura ($0^\circ\text{C}$ a $130^\circ\text{C}$) mediante ecuaciones de vapor de Antoine y densidades IAPWS.
-   * Diagnóstico automático bajo normas **HI 9.6.1** y **API 610**:
-     * **Seguro:** $\Delta \text{NPSH} \ge 1.0\text{ m}$ y Ratio $\ge 1.20$.
-     * **Marginal:** Requiere monitoreo de vibración.
-     * **Peligro:** Cavitación inminente / erosión acústica e hidráulica.
-
-5. **Leyes de Afinidad (Variadores VFD & Recorte de Impulsor):**
-   * Predicción precisa al variar velocidad ($N$) o diámetro de impulsor ($D$):
-     $$\frac{Q_2}{Q_1} = \frac{N_2}{N_1}, \quad \frac{H_2}{H_1} = \left(\frac{N_2}{N_1}\right)^2, \quad \frac{P_2}{P_1} = \left(\frac{N_2}{N_1}\right)^3$$
-
-6. **Arreglos Hidráulicos:**
-   * Bombas en Paralelo ($Q_{\text{eq}} = \sum Q_i$ a igual $H$) y Serie ($H_{\text{eq}} = \sum H_i$ a igual $Q$).
-
-7. **Auditoría Energética & OPEX (LCC):**
-   * Consumo eléctrico anual en $\text{MWh/año}$ y costo operativo (\$ USD/año).
-   * Demostración empírica de ahorro energético: control por VFD vs estrangulamiento de válvula.
+**Aplicación web estática (100 % local, sin dependencias externas):** [https://lorenhey.github.io/pump-system-analyzer/](https://lorenhey.github.io/pump-system-analyzer/)
 
 ---
 
-## 🧪 Validación y Pruebas Unitarias
+## Alcance y componentes
 
-El motor incluye suites de prueba automatizadas tanto en Python (`pytest`) como en JavaScript (`node`):
+El repositorio incluye dos componentes complementarios que comparten el mismo modelo físico:
+
+1. **Aplicación web estática (`index.html`, `css/style.css`, `js/pump-engine.js`, `js/charts.js`, `js/app.js`):**
+   - Hoja de cálculo interactiva ejecutada íntegramente en el navegador sin librerías ni CDNs externos.
+   - Gráficos vectoriales SVG generados localmente para $H(Q)$ vs. $H_{\text{sistema}}(Q)$, rendimiento $\eta(Q)$ y $\text{NPSH}_a(Q)$ vs. $\text{NPSH}_r(Q)$, distinguiendo los puntos originales del catálogo de la curva interpolada PCHIP.
+   - Selector de tema visual **Sistema / Oscuro / Claro** (blanco y negro clásicos, predeterminado según preferencia del sistema operativo) e impresión limpia de ficha técnica.
+   - Edición tabular de puntos de catálogo, variación por VFD, recorte de impulsor, arreglos en paralelo/serie, propiedades termofísicas del agua (0 °C–130 °C), desglose término a término de $\text{NPSH}_a$, detección de región POR/AOR respecto al BEP, advertencia explícita ante extrapolación y exportación a JSON/CSV.
+
+2. **Paquete Python (`src/pump_system_analyzer/`):**
+   - Motor de cálculo en Python (`Pump`, `Curve`, `HydraulicSystem`, `Solver`, `NPSHAnalysis`, válvulas de control $K_v/C_v$, corrección por viscosidad, degradación y análisis energético).
+   - Interfaz de línea de comandos (`pump-system`) e interfaz Streamlit opcional (`pip install -e .[gui]`).
+
+---
+
+## Modelo físico implementado
+
+- **Interpolación de curvas:** PCHIP monótona (Fritsch–Carlson) para $H(Q)$, $\eta(Q)$ y $\text{NPSH}_r(Q)$, evitando oscilaciones espurias de polinomios de alto grado.
+- **Pérdidas en cañerías:** ecuación de Darcy–Weisbach con factor de fricción $f = 64/\text{Re}$ en régimen laminar ($\text{Re} < 2300$) y aproximación explícita de Swamee–Jain a Colebrook–White en régimen turbulento, más pérdidas localizadas $\sum K \cdot v^2 / (2g)$.
+- **Punto de operación:** resolución numérica de $H_{\text{bomba}}(Q) - H_{\text{sistema}}(Q) = 0$ (bisección en JS; Brent en Python), informando ausencia de flujo cuando la altura a cierre no supera la altura estática.
+- **Cavitación y NPSH:** cálculo explícito término a término de
+  $$\text{NPSH}_a = \frac{P_{\text{suct,abs}} - P_v(T)}{\rho \cdot g} + (Z_s - Z_p) - h_{f,\text{succión}}(Q)$$
+  con evaluación orientativa de margen absoluto y relación $\text{NPSH}_a / \text{NPSH}_r$ tomando como referencia ANSI/HI 9.6.1 y API 610.
+- **Leyes de afinidad:** escalamiento de caudal, altura, potencia y $\text{NPSH}_r$ para variador de frecuencia (VFD) y recorte de impulsor, con aviso sobre el rango de validez de la aproximación.
+- **Evaluación energética:** potencia hidráulica, potencia al eje, potencia eléctrica absorbida, consumo específico ($\text{kWh/m}^3$) y costo energético anual (OPEX).
+
+Los casos de ejemplo incluidos en la interfaz web utilizan **curvas sintéticas** y no reproducen hojas de datos propietarias de fabricantes.
+
+---
+
+## Validación y pruebas
 
 ```bash
-# Tests del motor JavaScript / Web
+# Pruebas del motor JavaScript
 node tests/test_engine.js
 
-# Tests del motor Python
+# Pruebas del paquete Python
 pytest
 ```
 
 ---
 
-## 📄 Licencia
+## Licencia y dominio público (CC0 1.0 Universal)
 
-Código abierto bajo licencia [MIT](LICENSE). Desarrollado por **Lorenzo Perez** ([@lorenhey](https://github.com/lorenhey)).
+- **Obra original del repositorio:** todo el código fuente propio (Python, JavaScript, HTML, CSS y gráficos SVG), pruebas, casos sintéticos y documentación se dedican al **Dominio Público bajo [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)**. El texto legal íntegro figura en [LICENSE](LICENSE).
+- **Activos de terceros en la web estática:** ninguno. La aplicación web no carga scripts, hojas de estilo, fuentes ni íconos externos.
+- **Dependencias externas del paquete Python:** las bibliotecas declaradas en [pyproject.toml](pyproject.toml) (`numpy`, `scipy`, `pandas`, `plotly`, `pyyaml`, `pydantic`, `typer`, `rich`, `pint`, `Jinja2`, `streamlit`, herramientas de desarrollo y `hatchling`) se instalan externamente mediante gestores de paquetes y **conservan sus licencias originales**.
+
+Autor: **Lorenzo Perez** ([@lorenhey](https://github.com/lorenhey)).
