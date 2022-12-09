@@ -82,6 +82,17 @@ const lcc = HydraulicsEngine.calculateLCC(pwr.p_electrical_kw, 8000, 0.12);
 assert.ok(lcc.annual_cost_usd > 10000, `Costo anual OPEX esperado > $10,000 USD (obtenido $${lcc.annual_cost_usd})`);
 console.log(`  -> OK: Potencia=${pwr.p_shaft_kw} kW, Costo Anual=$${lcc.annual_cost_usd} USD.`);
 
+// TEST 8: Cero caudal, desglose NPSHa y cálculo de BEP
+console.log("Test 8: Cero caudal sin NaN, desglose NPSHa y BEP");
+const zeroLoss = HydraulicsEngine.pipeFrictionLoss(0, 10, 0.1, 0.000045, water20);
+assert.strictEqual(zeroLoss.hf, 0, "pipeFrictionLoss a Q=0 debe retornar objeto con hf=0");
+const npshBreak = HydraulicsEngine.calculateNPSHaBreakdown(1.013, 2.0, 0.5, water20);
+assert.ok(Math.abs(npshBreak.npsha - npsha) < 1e-9, "Desglose NPSHa debe coincidir con calculateNPSHa");
+const effInterp = new PchipInterpolator([0, 50, 100, 150, 200], [0, 55, 78, 82, 70]);
+const bep = HydraulicsEngine.findBEP(effInterp, 0, 200);
+assert.ok(bep && bep.q_bep > 130 && bep.q_bep < 165 && bep.eff_bep >= 81.5, `BEP esperado cerca de Q=150 m³/h (obtenido Q=${bep?.q_bep})`);
+console.log(`  -> OK: Zero-flow hf=0, desglose NPSHa y BEP (Q=${bep.q_bep.toFixed(1)} m³/h, η=${bep.eff_bep.toFixed(1)}%) verificados.`);
+
 console.log("\n==========================================");
-console.log(" TODOS LOS TESTS DE PUMP-ENGINE PASARON (7/7)");
+console.log(" TODOS LOS TESTS DE PUMP-ENGINE PASARON (8/8)");
 console.log("==========================================");

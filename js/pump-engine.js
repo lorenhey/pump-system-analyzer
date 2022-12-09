@@ -158,7 +158,9 @@ class HydraulicsEngine {
    * Q en m³/h, L en m, D en m
    */
   static pipeFrictionLoss(q_m3h, lengthM, diameterM, roughnessM, fluid) {
-    if (q_m3h <= 0 || lengthM <= 0 || diameterM <= 0) return 0;
+    if (q_m3h <= 0 || lengthM <= 0 || diameterM <= 0) {
+      return { hf: 0, velocity: 0, Re: 0, f: 0 };
+    }
     const q_m3s = q_m3h / 3600;
     const area = (Math.PI * Math.pow(diameterM, 2)) / 4;
     const velocity = q_m3s / area;
@@ -234,11 +236,49 @@ class HydraulicsEngine {
    * NPSHa = (P_suct_abs - P_v) / (rho * g) + Z_suct - h_f_suct
    */
   static calculateNPSHa(pSuctionBarAbs, zSuctionM, hfSuctionM, fluid) {
+    const breakdown = this.calculateNPSHaBreakdown(pSuctionBarAbs, zSuctionM, hfSuctionM, fluid);
+    return breakdown.npsha;
+  }
+
+  /**
+   * Desglose término a término de NPSHa para auditoría transparente
+   */
+  static calculateNPSHaBreakdown(pSuctionBarAbs, zSuctionM, hfSuctionM, fluid) {
     const pAbsPa = Number(pSuctionBarAbs) * 100000;
     const rhoG = fluid.density * this.G;
-    const headPressure = (pAbsPa - fluid.vaporPressure) / rhoG;
-    const npsha = headPressure + Number(zSuctionM) - Number(hfSuctionM);
-    return Math.max(0, npsha);
+    const headAbsPressure = pAbsPa / rhoG;
+    const headVapor = fluid.vaporPressure / rhoG;
+    const headElevation = Number(zSuctionM);
+    const headFriction = Number(hfSuctionM);
+    const rawNpsha = headAbsPressure - headVapor + headElevation - headFriction;
+    return {
+      head_abs_m: headAbsPressure,
+      head_vapor_m: headVapor,
+      head_elevation_m: headElevation,
+      head_friction_m: headFriction,
+      raw_npsha: rawNpsha,
+      npsha: Math.max(0, rawNpsha)
+    };
+  }
+
+  /**
+   * Determinación del BEP (Best Efficiency Point) sobre la curva interpolada
+   */
+  static findBEP(effInterp, qMin, qMax, samples = 400) {
+    if (!effInterp || qMax <= qMin) return null;
+    let bestQ = qMin;
+    let bestEff = -Infinity;
+    const step = (qMax - qMin) / samples;
+    for (let i = 0; i <= samples; i++) {
+      const q = qMin + i * step;
+      const e = effInterp.evaluate(q);
+      if (e > bestEff) {
+        bestEff = e;
+        bestQ = q;
+      }
+    }
+    if (!Number.isFinite(bestEff) || bestEff <= 0) return null;
+    return { q_bep: bestQ, eff_bep: bestEff };
   }
 
   /**
